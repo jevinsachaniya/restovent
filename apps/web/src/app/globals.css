@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-page: #f8fafc;
+  --bg-card: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --border-color: #e2e8f0;
+  --input-bg: #ffffff;
+  --input-text: #0f172a;
+  --input-border: #cbd5e1;
+  color-scheme: light;
+}
+
+html.dark {
+  --bg-page: #09090b;
+  --bg-card: #141417;
+  --bg-subtle: #1f1f23;
+  --text-primary: #fafafa;
+  --text-secondary: #d4d4d8;
+  --text-muted: #a1a1aa;
+  --border-color: #27272a;
+  --input-bg: #09090b;
+  --input-text: #fafafa;
+  --input-border: #3f3f46;
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+    transition: background-color 150ms ease, color 150ms ease;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    background-color: var(--input-bg);
+    color: var(--input-text);
+    border-color: var(--input-border);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.08);
+  }
+
+  html.dark input:not([type="checkbox"]):not([type="radio"]):focus,
+  html.dark select:focus,
+  html.dark textarea:focus {
+    box-shadow: 0 0 0 2px rgba(250, 250, 250, 0.12);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--text-muted);
+    opacity: 1;
+  }
+
+  select option {
+    background-color: var(--bg-card);
+    color: var(--text-primary);
+  }
+
+  button:not(:disabled),
+  a {
+    cursor: pointer;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Global Black & White theme surface mappings for consistent contrast across all pages */
+html.dark .bg-white {
+  background-color: var(--bg-card) !important;
+}
+
+html.dark .bg-white\/90 {
+  background-color: rgba(20, 20, 23, 0.9) !important;
+}
+
+html.dark .bg-neutral-50 {
+  background-color: var(--bg-page) !important;
+}
+
+html.dark .bg-neutral-100 {
+  background-color: var(--bg-subtle) !important;
+}
+
+html.dark .text-neutral-900 {
+  color: #fafafa !important;
+}
+
+html.dark .text-neutral-800 {
+  color: #e4e4e7 !important;
+}
+
+html.dark .text-neutral-700 {
+  color: #d4d4d8 !important;
+}
+
+html.dark .text-neutral-600 {
+  color: #a1a1aa !important;
+}
+
+html.dark .text-neutral-500 {
+  color: #a1a1aa !important;
+}
+
+html.dark .border,
+html.dark .border-b,
+html.dark .border-t,
+html.dark .border-neutral-200,
+html.dark .border-neutral-300 {
+  border-color: var(--border-color) !important;
+}
+
+html.dark .divide-y > :not(:first-child) {
+  border-color: var(--border-color) !important;
+}
+
+html.dark .hover\:bg-neutral-50:hover,
+html.dark .hover\:bg-neutral-100:hover {
+  background-color: #27272a !important;
+}
+
+html.dark .bg-neutral-900 {
+  background-color: #fafafa !important;
+  color: #09090b !important;
+}
+
+html.dark .hover\:bg-neutral-800:hover {
+  background-color: #e4e4e7 !important;
+}
+
+html.dark .border-neutral-900 {
+  border-color: #fafafa !important;
+}

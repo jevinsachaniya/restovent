@@ -1,0 +1,844 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum RestaurantStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum UserScope {
+  PLATFORM_ADMIN
+  RESTAURANT_STAFF
+}
+
+enum TableSessionStatus {
+  ACTIVE
+  CLOSED
+  EXPIRED
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  NET_BANKING
+  BANK_TRANSFER
+  OTHER
+  ONLINE
+  MANUAL
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  EXPIRED
+  SUSPENDED
+  CANCELLED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaxType {
+  PERCENTAGE
+  FIXED
+}
+
+// ==========================================
+// 1-2. TENANTS: RESTAURANTS & BRANCHES
+// ==========================================
+
+model Restaurant {
+  id           String           @id @default(cuid())
+  name         String           @db.VarChar(150)
+  slug         String           @unique @db.VarChar(120)
+  email        String           @db.VarChar(150)
+  phone        String           @db.VarChar(30)
+  address      String?          @db.Text
+  city         String?          @db.VarChar(80)
+  state        String?          @db.VarChar(80)
+  status       RestaurantStatus @default(PENDING)
+  isOpen       Boolean          @default(true)
+  openingHours Json?
+  settings     Json?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  branches        Branch[]
+  restaurantUsers RestaurantUser[]
+  tables          Table[]
+  qrTokens        QrToken[]
+  tableSessions   TableSession[]
+  categories      MenuCategory[]
+  menuItems       MenuItem[]
+  orders          Order[]
+  bills           Bill[]
+  taxConfigs      TaxConfig[]
+  subscriptions   Subscription[]
+  supportTickets  SupportTicket[]
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+  supportGrants   SupportAccessGrant[]
+
+  @@index([status])
+  @@map("restaurants")
+}
+
+model Branch {
+  id           String   @id @default(cuid())
+  restaurantId String
+  name         String   @db.VarChar(150)
+  code         String   @db.VarChar(50)
+  address      String?  @db.Text
+  phone        String?  @db.VarChar(30)
+  isActive     Boolean  @default(true)
+  isPrimary    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  restaurant      Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantUsers RestaurantUser[]
+  tables          Table[]
+  tableSessions   TableSession[]
+  categories      MenuCategory[]
+  menuItems       MenuItem[]
+  availability    ItemAvailability[]
+  orders          Order[]
+  bills           Bill[]
+  taxConfigs      TaxConfig[]
+
+  @@unique([restaurantId, code])
+  @@index([restaurantId])
+  @@map("branches")
+}
+
+// ==========================================
+// 3-8. USERS, ROLES & PERMISSIONS (RBAC)
+// ==========================================
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique @db.VarChar(150)
+  passwordHash String    @db.VarChar(255)
+  fullName     String    @db.VarChar(120)
+  phone        String?   @db.VarChar(30)
+  scope        UserScope @default(RESTAURANT_STAFF)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  restaurantMemberships RestaurantUser[]
+  userRoles             UserRole[]
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+  supportMessages       SupportMessage[]
+  supportGrants         SupportAccessGrant[]
+  authSessions          AuthSession[]
+  passwordResetTokens   PasswordResetToken[]
+
+  @@index([scope, isActive])
+  @@map("users")
+}
+
+model RestaurantUser {
+  id           String   @id @default(cuid())
+  restaurantId String
+  branchId     String?
+  userId       String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch     Branch?    @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, userId])
+  @@index([restaurantId, branchId])
+  @@map("restaurant_users")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique @db.VarChar(60)
+  description String?  @db.VarChar(255)
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique @db.VarChar(100)
+  description String?  @db.VarChar(255)
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String   @id @default(cuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id           String   @id @default(cuid())
+  userId       String
+  roleId       String
+  restaurantId String?
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, restaurantId])
+  @@index([restaurantId])
+  @@map("user_roles")
+}
+
+// ==========================================
+// 9-11. TABLES, QR TOKENS & SESSIONS
+// ==========================================
+
+model Table {
+  id           String   @id @default(cuid())
+  restaurantId String
+  branchId     String
+  tableNumber  String   @db.VarChar(30)
+  name         String?  @db.VarChar(80)
+  capacity     Int      @default(4)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  restaurant Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch     Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  qrTokens   QrToken[]
+  sessions   TableSession[]
+  orders     Order[]
+
+  @@unique([branchId, tableNumber])
+  @@index([restaurantId, branchId])
+  @@map("tables")
+}
+
+model QrToken {
+  id           String    @id @default(cuid())
+  restaurantId String
+  tableId      String
+  token        String    @unique @db.VarChar(128)
+  isActive     Boolean   @default(true)
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  restaurant Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  table      Table          @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  sessions   TableSession[]
+
+  @@index([restaurantId, tableId, isActive])
+  @@map("qr_tokens")
+}
+
+model TableSession {
+  id           String             @id @default(cuid())
+  restaurantId String
+  branchId     String
+  tableId      String
+  qrTokenId    String
+  sessionToken String             @unique @db.VarChar(128)
+  status       TableSessionStatus @default(ACTIVE)
+  startedAt    DateTime           @default(now())
+  lastActiveAt DateTime           @default(now())
+  expiresAt    DateTime?
+  closedAt     DateTime?
+  closedById   String?
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  table      Table      @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  qrToken    QrToken    @relation(fields: [qrTokenId], references: [id])
+  orders     Order[]
+  bill       Bill?
+
+  @@index([restaurantId, branchId, status])
+  @@index([tableId, status])
+  @@map("table_sessions")
+}
+
+// ==========================================
+// 12-16. MENU & AVAILABILITY
+// ==========================================
+
+model MenuCategory {
+  id           String    @id @default(cuid())
+  restaurantId String
+  branchId     String?
+  name         String    @db.VarChar(100)
+  description  String?   @db.VarChar(255)
+  sortOrder    Int       @default(0)
+  isActive     Boolean   @default(true)
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch     Branch?    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  items      MenuItem[]
+
+  @@index([restaurantId, branchId, isActive, deletedAt])
+  @@map("menu_categories")
+}
+
+model MenuItem {
+  id              String    @id @default(cuid())
+  restaurantId    String
+  branchId        String?
+  categoryId      String
+  name            String    @db.VarChar(150)
+  description     String?   @db.Text
+  basePrice       Decimal   @db.Decimal(10, 2)
+  imageUrl        String?   @db.VarChar(500)
+  imageKey        String?   @db.VarChar(300)
+  isVeg           Boolean   @default(true)
+  foodLabel       String?   @db.VarChar(30)
+  prepTimeMinutes Int?
+  isAvailable     Boolean   @default(true)
+  isActive        Boolean   @default(true)
+  sortOrder       Int       @default(0)
+  deletedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  restaurant   Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch       Branch?            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  category     MenuCategory       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  variants     ItemVariant[]
+  addonGroups  ItemAddonGroup[]
+  addons       ItemAddon[]
+  availability ItemAvailability[]
+  orderItems   OrderItem[]
+
+  @@index([restaurantId, categoryId, isActive, deletedAt])
+  @@map("menu_items")
+}
+
+model ItemVariant {
+  id         String   @id @default(cuid())
+  menuItemId String
+  name       String   @db.VarChar(80)
+  price      Decimal  @db.Decimal(10, 2)
+  isDefault  Boolean  @default(false)
+  isActive   Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@index([menuItemId])
+  @@map("item_variants")
+}
+
+model ItemAddonGroup {
+  id            String   @id @default(cuid())
+  restaurantId  String
+  menuItemId    String
+  name          String   @db.VarChar(100)
+  isRequired    Boolean  @default(false)
+  minSelections Int      @default(0)
+  maxSelections Int      @default(1)
+  sortOrder     Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  menuItem MenuItem    @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  options  ItemAddon[]
+
+  @@index([restaurantId, menuItemId])
+  @@map("item_addon_groups")
+}
+
+model ItemAddon {
+  id         String   @id @default(cuid())
+  menuItemId String
+  groupId    String?
+  name       String   @db.VarChar(80)
+  price      Decimal  @db.Decimal(10, 2)
+  isActive   Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  menuItem MenuItem        @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  group    ItemAddonGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+
+  @@index([menuItemId])
+  @@index([groupId])
+  @@map("item_addons")
+}
+
+model ItemAvailability {
+  id          String   @id @default(cuid())
+  menuItemId  String
+  branchId    String
+  isAvailable Boolean  @default(true)
+  reason      String?  @db.VarChar(255)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  branch   Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, branchId])
+  @@map("item_availability")
+}
+
+// ==========================================
+// 17-20. ORDERS & KITCHEN WORKFLOW
+// ==========================================
+
+model Order {
+  id                   String      @id @default(cuid())
+  restaurantId         String
+  branchId             String
+  tableId              String
+  tableSessionId       String
+  orderNumber          String      @db.VarChar(40)
+  idempotencyKey       String      @unique @db.VarChar(128)
+  status               OrderStatus @default(PENDING)
+  specialNotes         String?     @db.Text
+  rejectionReason      String?     @db.VarChar(255)
+  cancelReason         String?     @db.VarChar(255)
+  estimatedPrepMinutes Int?
+  subtotal             Decimal     @db.Decimal(10, 2)
+  acceptedAt           DateTime?
+  preparingAt          DateTime?
+  readyAt              DateTime?
+  servedAt             DateTime?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  restaurant    Restaurant                  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch        Branch                      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  table         Table                       @relation(fields: [tableId], references: [id])
+  tableSession  TableSession                @relation(fields: [tableSessionId], references: [id])
+  items         OrderItem[]
+  statusHistory KitchenOrderStatusHistory[]
+
+  @@index([restaurantId, branchId, status])
+  @@index([tableSessionId])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                  String   @id @default(cuid())
+  orderId             String
+  menuItemId          String
+  itemNameSnapshot    String   @db.VarChar(150)
+  variantNameSnapshot String?  @db.VarChar(80)
+  unitPriceSnapshot   Decimal  @db.Decimal(10, 2)
+  quantity            Int
+  lineTotal           Decimal  @db.Decimal(10, 2)
+  specialInstructions String?  @db.VarChar(255)
+  createdAt           DateTime @default(now())
+
+  order    Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem         @relation(fields: [menuItemId], references: [id])
+  addons   OrderItemAddon[]
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model OrderItemAddon {
+  id                String  @id @default(cuid())
+  orderItemId       String
+  addonNameSnapshot String  @db.VarChar(80)
+  unitPriceSnapshot Decimal @db.Decimal(10, 2)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([orderItemId])
+  @@map("order_item_addons")
+}
+
+model KitchenOrderStatusHistory {
+  id          String       @id @default(cuid())
+  orderId     String
+  fromStatus  OrderStatus?
+  toStatus    OrderStatus
+  changedById String?
+  notes       String?      @db.VarChar(255)
+  createdAt   DateTime     @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("kitchen_order_status_history")
+}
+
+// ==========================================
+// 21-22. BILLING & FLEXIBLE TAXES
+// ==========================================
+
+model TaxConfig {
+  id           String   @id @default(cuid())
+  restaurantId String
+  branchId     String?
+  name         String   @db.VarChar(80)
+  type         TaxType  @default(PERCENTAGE)
+  rate         Decimal  @db.Decimal(10, 2)
+  isInclusive  Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  isServiceFee Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch     Branch?    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, branchId, isActive])
+  @@map("tax_configs")
+}
+
+model Bill {
+  id                 String         @id @default(cuid())
+  restaurantId       String
+  branchId           String
+  tableSessionId     String         @unique
+  billNumber         String         @db.VarChar(50)
+  billStatus         String         @default("ISSUED") @db.VarChar(30)
+  idempotencyKey     String?        @unique @db.VarChar(128)
+  subtotal           Decimal        @db.Decimal(10, 2)
+  discountAmount     Decimal        @default(0) @db.Decimal(10, 2)
+  discountSnapshot   Json?
+  taxableAmount      Decimal        @default(0) @db.Decimal(10, 2)
+  taxBreakdown       Json
+  taxTotal           Decimal        @default(0) @db.Decimal(10, 2)
+  serviceCharge      Decimal        @default(0) @db.Decimal(10, 2)
+  grandTotal         Decimal        @db.Decimal(10, 2)
+  paidAmount         Decimal        @default(0) @db.Decimal(10, 2)
+  paymentStatus      PaymentStatus  @default(PENDING)
+  paymentMethod      PaymentMethod?
+  restaurantSnapshot Json?
+  paidAt             DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch       Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  tableSession TableSession  @relation(fields: [tableSessionId], references: [id])
+  items        BillItem[]
+  payments     BillPayment[]
+
+  @@index([restaurantId, branchId, paymentStatus])
+  @@index([restaurantId, createdAt])
+  @@map("bills")
+}
+
+model BillItem {
+  id             String  @id @default(cuid())
+  billId         String
+  orderId        String
+  orderNumber    String  @db.VarChar(40)
+  itemName       String  @db.VarChar(150)
+  variantName    String? @db.VarChar(80)
+  addonsSnapshot Json?
+  quantity       Int
+  unitPrice      Decimal @db.Decimal(10, 2)
+  lineTotal      Decimal @db.Decimal(10, 2)
+
+  bill Bill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([billId])
+  @@map("bill_items")
+}
+
+model BillPayment {
+  id             String        @id @default(cuid())
+  restaurantId   String
+  branchId       String
+  billId         String
+  amount         Decimal       @db.Decimal(10, 2)
+  method         PaymentMethod
+  status         PaymentStatus @default(PAID)
+  referenceNote  String?       @db.VarChar(150)
+  idempotencyKey String        @unique @db.VarChar(128)
+  recordedById   String
+  paidAt         DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+
+  bill Bill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([billId])
+  @@index([restaurantId, branchId, paidAt])
+  @@map("bill_payments")
+}
+
+// ==========================================
+// 23-25. SUBSCRIPTIONS & SAAS PAYMENTS
+// ==========================================
+
+model SubscriptionPlan {
+  id          String   @id @default(cuid())
+  code        String   @unique @db.VarChar(50)
+  name        String   @db.VarChar(100)
+  priceInr    Decimal  @db.Decimal(10, 2)
+  currency    String   @default("INR") @db.VarChar(10)
+  billingDays Int      @default(30)
+  trialDays   Int      @default(7)
+  features    Json?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subscriptions Subscription[]
+
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id               String             @id @default(cuid())
+  restaurantId     String
+  planId           String
+  planNameSnapshot String             @default("Growth Plan") @db.VarChar(100)
+  priceSnapshot    Decimal            @default(799.00) @db.Decimal(10, 2)
+  currencySnapshot String             @default("INR") @db.VarChar(10)
+  status           SubscriptionStatus @default(TRIAL)
+  startDate        DateTime
+  trialStartedAt   DateTime?
+  trialEndsAt      DateTime?
+  currentPeriodEnd DateTime
+  nextRenewalDate  DateTime?
+  autoRenew        Boolean            @default(false)
+  cancelledAt      DateTime?
+  suspendedAt      DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  restaurant Restaurant            @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  plan       SubscriptionPlan      @relation(fields: [planId], references: [id])
+  payments   SubscriptionPayment[]
+
+  @@index([restaurantId, status])
+  @@index([currentPeriodEnd])
+  @@map("subscriptions")
+}
+
+model SubscriptionPayment {
+  id                String        @id @default(cuid())
+  subscriptionId    String
+  restaurantId      String
+  planNameSnapshot  String?       @db.VarChar(100)
+  amountInr         Decimal       @db.Decimal(10, 2)
+  currency          String        @default("INR") @db.VarChar(10)
+  paymentMethod     PaymentMethod @default(UPI)
+  status            PaymentStatus @default(PENDING)
+  paymentReference  String?       @unique @db.VarChar(150)
+  idempotencyKey    String        @unique @db.VarChar(128)
+  verifiedByAdminId String?
+  verifiedAt        DateTime?
+  verificationNote  String?       @db.VarChar(255)
+  paidAt            DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, status])
+  @@map("subscription_payments")
+}
+
+// ==========================================
+// 26-29. SUPPORT, NOTIFICATIONS & AUDIT LOGS
+// ==========================================
+
+model SupportTicket {
+  id           String         @id @default(cuid())
+  restaurantId String
+  createdById  String
+  subject      String         @db.VarChar(200)
+  status       TicketStatus   @default(OPEN)
+  priority     TicketPriority @default(MEDIUM)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  restaurant Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  messages   SupportMessage[]
+
+  @@index([restaurantId, status])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id         String   @id @default(cuid())
+  ticketId   String
+  senderId   String
+  message    String   @db.Text
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  ticket SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender User          @relation(fields: [senderId], references: [id])
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+model Notification {
+  id             String    @id @default(cuid())
+  restaurantId   String?
+  userId         String?
+  type           String    @db.VarChar(60)
+  title          String    @db.VarChar(150)
+  body           String    @db.Text
+  idempotencyKey String?   @unique @db.VarChar(128)
+  isRead         Boolean   @default(false)
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  user       User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, isRead])
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  restaurantId String?
+  actorUserId  String?
+  action       String   @db.VarChar(100)
+  entityType   String   @db.VarChar(80)
+  entityId     String?  @db.VarChar(100)
+  reason       String?  @db.VarChar(255)
+  beforeState  Json?
+  afterState   Json?
+  ipAddress    String?  @db.VarChar(45)
+  createdAt    DateTime @default(now())
+
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  actor      User?       @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([restaurantId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model SupportAccessGrant {
+  id           String    @id @default(cuid())
+  restaurantId String
+  adminUserId  String
+  reason       String    @db.VarChar(255)
+  isReadOnly   Boolean   @default(true)
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  adminUser  User       @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, adminUserId, expiresAt])
+  @@map("support_access_grants")
+}
+
+// ==========================================
+// 30-31. AUTH SESSIONS & PASSWORD RESET
+// ==========================================
+
+model AuthSession {
+  id                  String    @id @default(cuid())
+  userId              String
+  familyId            String    @db.VarChar(64)
+  refreshTokenHash    String    @unique @db.VarChar(128)
+  userAgent           String?   @db.VarChar(255)
+  ipAddress           String?   @db.VarChar(45)
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  replacedBySessionId String?   @db.VarChar(64)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}
