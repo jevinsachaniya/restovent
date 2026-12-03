@@ -21,6 +21,7 @@ import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { TABLE_SESSION_COOKIE } from '../qr-sessions/qr-sessions.service.js';
 import {
   CreateTaxConfigDto,
+  CustomerTestPayDto,
   GenerateBillDto,
   RecordBillPaymentDto,
   UpdateBillingSettingsDto,
@@ -954,6 +955,122 @@ export class BillingService {
       null,
       req.ip,
     );
+
+    return this.getCustomerBillFromRequest(req);
+  }
+
+  async recordCustomerTestPaymentFromRequest(
+    req: Request,
+    dto: CustomerTestPayDto,
+  ) {
+    if (
+      process.env.NODE_ENV === 'production' &&
+      process.env.ENABLE_TEMP_TEST_PAYMENT !== 'true'
+    ) {
+      throw new ForbiddenException(
+        'Temporary test payment is disabled in production. Use a verified payment gateway.',
+      );
+    }
+
+    const rawToken = req.cookies?.[TABLE_SESSION_COOKIE] as string | undefined;
+    if (!rawToken || rawToken.trim().length < 32) {
+      throw new UnauthorizedException('Valid table session cookie required');
+    }
+
+    const tokenHash = createHash('sha256').update(rawToken.trim()).digest('hex');
+    const session = await this.prisma.tableSession.findUnique({
+      where: { sessionToken: tokenHash },
+      select: { id: true, restaurantId: true, status: true },
+    });
+
+    if (!session) {
+      throw new UnauthorizedException('Invalid table session');
+    }
+
+    const now = new Date();
+    const result = await this.prisma.$transaction(async (tx) => {
+      const existingPayment = await tx.billPayment.findUnique({
+        where: { idempotencyKey: dto.idempotencyKey },
+        select: { id: true, billId: true },
+      });
+      if (existingPayment) {
+        return { billId: existingPayment.billId, alreadyProcessed: true };
+      }
+
+      const existingBill = await tx.bill.findUnique({
+        where: { tableSessionId: session.id },
+        select: { id: true },
+      });
+      if (!existingBill) {
+        throw new NotFoundException(
+          'No bill generated for this table session yet',
+        );
+      }
+
+      await tx.$executeRawUnsafe(
+        'SELECT id FROM bills WHERE id = ? FOR UPDATE',
+        existingBill.id,
+      );
+
+      const bill = await tx.bill.findUniqueOrThrow({
+        where: { id: existingBill.id },
+      });
+
+      const outstanding = bill.grandTotal.sub(bill.paidAmount);
+      if (outstanding.lte(0)) {
+        throw new BadRequestException('Bill is already fully paid');
+      }
+
+      await tx.billPayment.create({
+        data: {
+          restaurantId: bill.restaurantId,
+          branchId: bill.branchId,
+          billId: bill.id,
+          amount: outstanding,
+          method: dto.method as PaymentMethod,
+          status: PaymentStatus.PAID,
+          referenceNote:
+            dto.referenceNote?.trim() ||
+            `Temporary Online Test Payment (${dto.method})`,
+          idempotencyKey: dto.idempotencyKey,
+          recordedById: 'CUSTOMER_TEST_PAY',
+          paidAt: now,
+        },
+      });
+
+      await tx.bill.update({
+        where: { id: bill.id },
+        data: {
+          paidAmount: bill.grandTotal,
+          paymentStatus: PaymentStatus.PAID,
+          paymentMethod: dto.method as PaymentMethod,
+          paidAt: now,
+          billStatus: 'SETTLED',
+        },
+      });
+
+      return {
+        billId: bill.id,
+        amount: outstanding.toString(),
+        alreadyProcessed: false,
+      };
+    });
+
+    if (!result.alreadyProcessed) {
+      await this.auditLog.log({
+        restaurantId: session.restaurantId,
+        actorUserId: null,
+        action: 'CUSTOMER_TEST_PAYMENT_RECORDED',
+        entityType: 'Bill',
+        entityId: result.billId,
+        afterState: {
+          amount: result.amount,
+          method: dto.method,
+          paymentStatus: PaymentStatus.PAID,
+        },
+        ipAddress: req.ip,
+      });
+    }
 
     return this.getCustomerBillFromRequest(req);
   }

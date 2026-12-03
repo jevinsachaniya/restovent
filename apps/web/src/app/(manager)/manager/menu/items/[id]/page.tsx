@@ -7,6 +7,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
@@ -73,6 +74,8 @@ function MenuItemDetailContent() {
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { isSubmitting },
   } = useForm<EditItemValues>({
     resolver: zodResolver(editItemSchema),
@@ -269,16 +272,24 @@ function MenuItemDetailContent() {
                   <label className="block text-xs font-medium text-neutral-600">
                     Food Label
                   </label>
-                  <select
-                    {...register("foodLabel")}
-                    className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="VEG">VEG</option>
-                    <option value="NON_VEG">NON_VEG</option>
-                    <option value="EGG">EGG</option>
-                    <option value="VEGAN">VEGAN</option>
-                    <option value="JAIN">JAIN</option>
-                  </select>
+                  <CustomSelect
+                    value={watch("foodLabel") ?? "VEG"}
+                    onChange={(val) =>
+                      setValue(
+                        "foodLabel",
+                        val as EditItemValues["foodLabel"],
+                        { shouldValidate: true },
+                      )
+                    }
+                    options={[
+                      { value: "VEG", label: "VEG" },
+                      { value: "NON_VEG", label: "NON_VEG" },
+                      { value: "EGG", label: "EGG" },
+                      { value: "VEGAN", label: "VEGAN" },
+                      { value: "JAIN", label: "JAIN" },
+                    ]}
+                    className="mt-1"
+                  />
                 </div>
               </div>
               <label className="flex items-center gap-2 text-sm">

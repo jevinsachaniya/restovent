@@ -93,6 +93,14 @@ export class TablesController {
     );
   }
 
+  @Get(':tableId/qr')
+  getQr(
+    @Param('tableId') tableId: string,
+    @Req() req: Request & { tenantContext?: { restaurantId: string } },
+  ) {
+    return this.service.getQr(req.tenantContext!.restaurantId, tableId);
+  }
+
   @Post(':tableId/qr/regenerate')
   @HttpCode(HttpStatus.OK)
   regenerateQr(

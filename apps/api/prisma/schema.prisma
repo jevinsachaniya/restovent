@@ -286,6 +286,7 @@ model QrToken {
   restaurantId String
   tableId      String
   token        String    @unique @db.VarChar(128)
+  rawToken     String?   @db.VarChar(128)
   isActive     Boolean   @default(true)
   revokedAt    DateTime?
   createdAt    DateTime  @default(now())

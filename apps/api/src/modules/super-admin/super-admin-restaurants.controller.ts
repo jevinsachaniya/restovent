@@ -18,6 +18,7 @@ import type { AuthenticatedUser } from '../../common/types/auth.types.js';
 import { PermissionCode, RoleName } from '../rbac/rbac.constants.js';
 import {
   CreateRestaurantByAdminDto,
+  CreateRestaurantManagerDto,
   ListRestaurantsQueryDto,
   ReactivateRestaurantDto,
   SuspendRestaurantDto,
@@ -90,5 +91,15 @@ export class SuperAdminRestaurantsController {
     @Req() req: Request,
   ) {
     return this.service.reactivate(id, dto, user.userId, req.ip);
+  }
+
+  @Post(':id/managers')
+  createManager(
+    @Param('id') id: string,
+    @Body() dto: CreateRestaurantManagerDto,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request,
+  ) {
+    return this.service.createManager(id, dto, user.userId, req.ip);
   }
 }

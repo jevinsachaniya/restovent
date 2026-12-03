@@ -1,3 +1,4 @@
+import type { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 
 export type PortalType = 'manager' | 'kitchen' | 'super-admin';
@@ -42,4 +43,23 @@ export function resolvePortalFromRequest(req: Request): PortalType | null {
   }
 
   return null;
+}
+
+export function resolveCookieSecurity(configService: ConfigService): {
+  secure: boolean;
+  sameSite: 'lax' | 'strict' | 'none';
+  domain: string | undefined;
+} {
+  const isProd = configService.get<string>('NODE_ENV') === 'production';
+  const rawSameSite = (
+    configService.get<string>('COOKIE_SAME_SITE') ?? 'lax'
+  )
+    .trim()
+    .toLowerCase();
+  const sameSite: 'lax' | 'strict' | 'none' =
+    rawSameSite === 'none' || rawSameSite === 'strict' ? rawSameSite : 'lax';
+  const secure = sameSite === 'none' ? true : isProd;
+  const domain = configService.get<string>('COOKIE_DOMAIN') || undefined;
+
+  return { secure, sameSite, domain };
 }

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
@@ -46,6 +47,8 @@ export default function ManagerStaffPage() {
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CreateStaffValues>({
     resolver: zodResolver(createStaffSchema),
@@ -183,17 +186,18 @@ export default function ManagerStaffPage() {
               <label className="block text-xs font-medium text-neutral-700">
                 Assigned Branch
               </label>
-              <select
-                {...register("branchId")}
-                className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"
-              >
-                <option value="">Select branch...</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} ({b.code})
-                  </option>
-                ))}
-              </select>
+              <CustomSelect
+                value={watch("branchId") ?? ""}
+                onChange={(val) =>
+                  setValue("branchId", val, { shouldValidate: true })
+                }
+                placeholder="Select branch..."
+                options={branches.map((b) => ({
+                  value: b.id,
+                  label: `${b.name} (${b.code})`,
+                }))}
+                className="mt-1"
+              />
               {errors.branchId && (
                 <p className="mt-1 text-xs text-red-600">
                   {errors.branchId.message}

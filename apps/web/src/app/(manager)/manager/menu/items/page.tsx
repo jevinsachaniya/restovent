@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
@@ -113,18 +114,16 @@ export default function ManagerMenuItemsPage() {
             placeholder="Search menu items..."
             className="w-60 rounded-lg border bg-white px-3 py-2 text-sm"
           />
-          <select
+          <CustomSelect
             value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className="rounded-lg border bg-white px-3 py-2 text-sm"
-          >
-            <option value="">All Categories</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+            onChange={setCategoryId}
+            placeholder="All Categories"
+            options={[
+              { value: "", label: "All Categories" },
+              ...categories.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+            className="w-48"
+          />
         </div>
 
         <Link

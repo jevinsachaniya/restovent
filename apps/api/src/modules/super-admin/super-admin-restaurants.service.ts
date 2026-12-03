@@ -1,15 +1,19 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, RestaurantStatus } from '@prisma/client';
+import { Prisma, RestaurantStatus, UserScope } from '@prisma/client';
+import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
+import { RoleName } from '../rbac/rbac.constants.js';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service.js';
 import {
   CreateRestaurantByAdminDto,
+  CreateRestaurantManagerDto,
   ListRestaurantsQueryDto,
   ReactivateRestaurantDto,
   SuspendRestaurantDto,
@@ -360,6 +364,97 @@ export class SuperAdminRestaurantsService {
     });
 
     return updated;
+  }
+
+  async createManager(
+    restaurantId: string,
+    dto: CreateRestaurantManagerDto,
+    actorUserId: string,
+    ipAddress?: string,
+  ) {
+    const restaurant = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { id: true },
+    });
+    if (!restaurant) {
+      throw new NotFoundException('Restaurant not found');
+    }
+
+    const email = dto.email.trim().toLowerCase();
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+    if (existingUser) {
+      throw new ConflictException('A user with this email already exists');
+    }
+
+    const passwordHash = await argon2.hash(dto.password, {
+      type: argon2.argon2id,
+    });
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const managerRole = await tx.role.upsert({
+        where: { name: RoleName.RESTAURANT_MANAGER },
+        update: { isSystem: true },
+        create: {
+          name: RoleName.RESTAURANT_MANAGER,
+          description: 'System role: RESTAURANT_MANAGER',
+          isSystem: true,
+        },
+      });
+
+      const user = await tx.user.create({
+        data: {
+          email,
+          passwordHash,
+          fullName: dto.fullName.trim(),
+          phone: dto.phone?.trim() || null,
+          scope: UserScope.RESTAURANT_STAFF,
+          isActive: true,
+        },
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+        },
+      });
+
+      await tx.restaurantUser.create({
+        data: {
+          restaurantId,
+          userId: user.id,
+          branchId: null,
+          isActive: true,
+        },
+      });
+
+      await tx.userRole.create({
+        data: {
+          userId: user.id,
+          roleId: managerRole.id,
+          restaurantId,
+        },
+      });
+
+      return user;
+    });
+
+    await this.auditLog.log({
+      restaurantId,
+      actorUserId,
+      action: 'MANAGER_CREATED_BY_ADMIN',
+      entityType: 'User',
+      entityId: created.id,
+      afterState: {
+        email: created.email,
+        fullName: created.fullName,
+        role: RoleName.RESTAURANT_MANAGER,
+      },
+      ipAddress,
+    });
+
+    return created;
   }
 
   private slugify(value: string): string {

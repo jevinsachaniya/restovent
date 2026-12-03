@@ -654,7 +654,7 @@ function CustomerMenuContent() {
                                 <button
                                   type="button"
                                   onClick={() => openItemModal(item)}
-                                  className="rounded-xl border border-neutral-900 bg-white px-4 py-1.5 text-xs font-semibold text-neutral-900 transition hover:bg-neutral-900 hover:text-white"
+                                  className="rounded-xl border border-[#001B56] bg-white px-4 py-1.5 text-xs font-semibold text-[#001B56] transition hover:bg-[#001B56] hover:text-white"
                                 >
                                   + Add
                                 </button>

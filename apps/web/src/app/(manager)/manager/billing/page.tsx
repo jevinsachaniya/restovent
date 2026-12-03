@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
@@ -294,16 +295,16 @@ export default function ManagerBillingPage() {
                 className="w-full rounded-lg border px-3 py-1.5 text-sm"
               />
               <div className="grid grid-cols-2 gap-2">
-                <select
+                <CustomSelect
                   value={taxType}
-                  onChange={(e) =>
-                    setTaxType(e.target.value as "PERCENTAGE" | "FIXED")
+                  onChange={(val) =>
+                    setTaxType(val as "PERCENTAGE" | "FIXED")
                   }
-                  className="rounded-lg border px-2 py-1.5 text-sm"
-                >
-                  <option value="PERCENTAGE">Percentage (%)</option>
-                  <option value="FIXED">Fixed (₹)</option>
-                </select>
+                  options={[
+                    { value: "PERCENTAGE", label: "Percentage (%)" },
+                    { value: "FIXED", label: "Fixed (₹)" },
+                  ]}
+                />
                 <input
                   type="number"
                   step="0.01"

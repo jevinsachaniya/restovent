@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { SUPER_ADMIN_NAV } from "@/lib/portal-nav";
 
@@ -96,22 +97,24 @@ export default function SuperAdminSubscriptionsPage() {
             placeholder="Search restaurant..."
             className="w-60 rounded-lg border bg-white px-3 py-2 text-sm"
           />
-          <select
+          <CustomSelect
             value={status}
-            onChange={(e) => {
+            onChange={(val) => {
               setPage(1);
-              setStatus(e.target.value);
+              setStatus(val);
             }}
-            className="rounded-lg border bg-white px-3 py-2 text-sm"
-          >
-            <option value="">All Statuses</option>
-            <option value="TRIAL">TRIAL</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="PAST_DUE">PAST_DUE</option>
-            <option value="EXPIRED">EXPIRED</option>
-            <option value="SUSPENDED">SUSPENDED</option>
-            <option value="CANCELLED">CANCELLED</option>
-          </select>
+            placeholder="All Statuses"
+            options={[
+              { value: "", label: "All Statuses" },
+              { value: "TRIAL", label: "TRIAL" },
+              { value: "ACTIVE", label: "ACTIVE" },
+              { value: "PAST_DUE", label: "PAST_DUE" },
+              { value: "EXPIRED", label: "EXPIRED" },
+              { value: "SUSPENDED", label: "SUSPENDED" },
+              { value: "CANCELLED", label: "CANCELLED" },
+            ]}
+            className="w-44"
+          />
         </div>
 
         <button

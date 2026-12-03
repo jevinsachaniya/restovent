@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
@@ -36,6 +37,8 @@ export default function NewMenuItemPage() {
   const {
     register,
     handleSubmit,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CreateItemValues>({
     resolver: zodResolver(createItemSchema),
@@ -123,17 +126,15 @@ export default function NewMenuItemPage() {
             <label className="block text-sm font-medium text-neutral-700">
               Category
             </label>
-            <select
-              {...register("categoryId")}
-              className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"
-            >
-              <option value="">Select category...</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+            <CustomSelect
+              value={watch("categoryId") ?? ""}
+              onChange={(val) =>
+                setValue("categoryId", val, { shouldValidate: true })
+              }
+              placeholder="Select category..."
+              options={categories.map((c) => ({ value: c.id, label: c.name }))}
+              className="mt-1"
+            />
             {errors.categoryId && (
               <p className="mt-1 text-xs text-red-600">
                 {errors.categoryId.message}
@@ -187,16 +188,22 @@ export default function NewMenuItemPage() {
               <label className="block text-sm font-medium text-neutral-700">
                 Food Label
               </label>
-              <select
-                {...register("foodLabel")}
-                className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"
-              >
-                <option value="VEG">VEG</option>
-                <option value="NON_VEG">NON_VEG</option>
-                <option value="EGG">EGG</option>
-                <option value="VEGAN">VEGAN</option>
-                <option value="JAIN">JAIN</option>
-              </select>
+              <CustomSelect
+                value={watch("foodLabel") ?? "VEG"}
+                onChange={(val) =>
+                  setValue("foodLabel", val as CreateItemValues["foodLabel"], {
+                    shouldValidate: true,
+                  })
+                }
+                options={[
+                  { value: "VEG", label: "VEG" },
+                  { value: "NON_VEG", label: "NON_VEG" },
+                  { value: "EGG", label: "EGG" },
+                  { value: "VEGAN", label: "VEGAN" },
+                  { value: "JAIN", label: "JAIN" },
+                ]}
+                className="mt-1"
+              />
             </div>
             <div>
               <label className="block text-sm font-medium text-neutral-700">

@@ -56,10 +56,19 @@ export class RealtimeGateway
 
   async handleConnection(client: Socket): Promise<void> {
     const cookies = this.parseCookies(client.handshake.headers.cookie);
+    const requestedPortal =
+      (client.handshake.auth?.portal as string | undefined) ??
+      (client.handshake.query?.portal as string | undefined);
+
     const accessToken =
-      cookies[ACCESS_TOKEN_COOKIE] ??
-      cookies[PORTAL_COOKIES.manager.access] ??
-      cookies[PORTAL_COOKIES.kitchen.access];
+      requestedPortal === 'kitchen'
+        ? (cookies[PORTAL_COOKIES.kitchen.access] ?? cookies[ACCESS_TOKEN_COOKIE])
+        : requestedPortal === 'manager'
+          ? (cookies[PORTAL_COOKIES.manager.access] ??
+            cookies[ACCESS_TOKEN_COOKIE])
+          : (cookies[ACCESS_TOKEN_COOKIE] ??
+            cookies[PORTAL_COOKIES.manager.access] ??
+            cookies[PORTAL_COOKIES.kitchen.access]);
     const tableSessionToken = cookies[TABLE_SESSION_COOKIE];
 
     if (accessToken) {
@@ -78,48 +87,47 @@ export class RealtimeGateway
           select: { userId: true, revokedAt: true, expiresAt: true },
         });
         if (
-          !session ||
-          session.userId !== payload.sub ||
-          session.revokedAt !== null ||
-          session.expiresAt <= new Date()
+          session &&
+          session.userId === payload.sub &&
+          session.revokedAt === null &&
+          session.expiresAt > new Date() &&
+          payload.scope === UserScope.RESTAURANT_STAFF
         ) {
-          client.disconnect(true);
-          return;
-        }
-
-        if (payload.scope === UserScope.RESTAURANT_STAFF) {
           const membership = await this.prisma.restaurantUser.findFirst({
-            where: { userId: payload.sub, isActive: true },
+            where: {
+              userId: payload.sub,
+              isActive: true,
+              restaurant: { status: 'ACTIVE' },
+            },
             select: { restaurantId: true, branchId: true },
           });
-          if (!membership) {
-            client.disconnect(true);
-            return;
-          }
-
-          const authz = await this.rbacService.getUserAuthorizationContext(
-            payload.sub,
-            membership.restaurantId,
-          );
-
-          if (authz.roles.includes(RoleName.RESTAURANT_MANAGER)) {
-            await client.join(`restaurant:${membership.restaurantId}:manager`);
-            return;
-          }
-
-          if (
-            authz.roles.includes(RoleName.KITCHEN_STAFF) &&
-            membership.branchId
-          ) {
-            await client.join(
-              `restaurant:${membership.restaurantId}:branch:${membership.branchId}:kitchen`,
+          if (membership) {
+            const authz = await this.rbacService.getUserAuthorizationContext(
+              payload.sub,
+              membership.restaurantId,
             );
-            return;
+
+            if (
+              requestedPortal !== 'kitchen' &&
+              authz.roles.includes(RoleName.RESTAURANT_MANAGER)
+            ) {
+              await client.join(`restaurant:${membership.restaurantId}:manager`);
+              return;
+            }
+
+            if (
+              authz.roles.includes(RoleName.KITCHEN_STAFF) &&
+              membership.branchId
+            ) {
+              await client.join(
+                `restaurant:${membership.restaurantId}:branch:${membership.branchId}:kitchen`,
+              );
+              return;
+            }
           }
         }
       } catch {
-        client.disconnect(true);
-        return;
+        // Fall through to tableSessionToken check if present; otherwise disconnect below
       }
     }
 

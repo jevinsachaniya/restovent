@@ -12,6 +12,7 @@ import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { IsString, MinLength } from 'class-validator';
 import type { Request, Response } from 'express';
+import { resolveCookieSecurity } from '../../common/constants/portal-cookies.js';
 import { Public } from '../../common/decorators/public.decorator.js';
 import {
   QrSessionsService,
@@ -48,13 +49,14 @@ export class QrSessionsController {
       dto.token,
     );
 
-    const isProd = this.configService.get<string>('NODE_ENV') === 'production';
-    const domain = this.configService.get<string>('COOKIE_DOMAIN') || undefined;
+    const { secure, sameSite, domain } = resolveCookieSecurity(
+      this.configService,
+    );
 
     res.cookie(TABLE_SESSION_COOKIE, result.rawSessionToken, {
       httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
+      secure,
+      sameSite,
       path: '/api',
       domain,
       maxAge: 4 * 60 * 60 * 1000,

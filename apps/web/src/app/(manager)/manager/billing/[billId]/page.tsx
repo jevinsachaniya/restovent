@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
@@ -264,20 +265,21 @@ function BillDetailContent() {
                       <label className="block text-xs font-medium text-neutral-600">
                         Method
                       </label>
-                      <select
+                      <CustomSelect
                         value={method}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setMethod(
-                            e.target.value as "CASH" | "UPI" | "CARD" | "OTHER",
+                            val as "CASH" | "UPI" | "CARD" | "OTHER",
                           )
                         }
-                        className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
-                      >
-                        <option value="CASH">CASH</option>
-                        <option value="UPI">UPI</option>
-                        <option value="CARD">CARD</option>
-                        <option value="OTHER">OTHER</option>
-                      </select>
+                        options={[
+                          { value: "CASH", label: "CASH" },
+                          { value: "UPI", label: "UPI" },
+                          { value: "CARD", label: "CARD" },
+                          { value: "OTHER", label: "OTHER" },
+                        ]}
+                        className="mt-1"
+                      />
                     </div>
                   </div>
                   <input

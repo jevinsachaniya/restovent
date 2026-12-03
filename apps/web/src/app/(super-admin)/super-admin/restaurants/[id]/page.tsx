@@ -59,6 +59,13 @@ function RestaurantDetailContent() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Create Manager form state
+  const [mgrName, setMgrName] = useState("");
+  const [mgrEmail, setMgrEmail] = useState("");
+  const [mgrPhone, setMgrPhone] = useState("");
+  const [mgrPassword, setMgrPassword] = useState("");
+  const [mgrBusy, setMgrBusy] = useState(false);
+
   const {
     register,
     handleSubmit,
@@ -109,6 +116,43 @@ function RestaurantDetailContent() {
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Update failed");
+    }
+  }
+
+  async function handleCreateManager(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setMessage(null);
+    setMgrBusy(true);
+    try {
+      const created = await apiFetch<{ email: string }>(
+        `/super-admin/restaurants/${params.id}/managers`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            fullName: mgrName,
+            email: mgrEmail,
+            phone: mgrPhone.trim() || undefined,
+            password: mgrPassword,
+          }),
+        },
+      );
+      setMgrName("");
+      setMgrEmail("");
+      setMgrPhone("");
+      setMgrPassword("");
+      setMessage(
+        `Manager account created for ${created.email}. They can now sign in at /manager/login.`,
+      );
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Failed to create manager account",
+      );
+    } finally {
+      setMgrBusy(false);
     }
   }
 
@@ -279,6 +323,60 @@ function RestaurantDetailContent() {
                   ))}
                 </ul>
               )}
+            </div>
+
+            <div className="rounded-lg border bg-white p-6">
+              <h2 className="mb-1 text-lg font-semibold">
+                Create Manager Credentials
+              </h2>
+              <p className="mb-4 text-xs text-neutral-500">
+                Creates a RESTAURANT_MANAGER account for this restaurant to sign
+                in at /manager/login.
+              </p>
+              <form onSubmit={handleCreateManager} className="space-y-3">
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={mgrName}
+                  onChange={(e) => setMgrName(e.target.value)}
+                  placeholder="Manager Full Name"
+                  className="w-full rounded-lg border px-3 py-2 text-sm"
+                />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    type="email"
+                    required
+                    value={mgrEmail}
+                    onChange={(e) => setMgrEmail(e.target.value)}
+                    placeholder="manager@restaurant.com"
+                    className="w-full rounded-lg border px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={mgrPhone}
+                    onChange={(e) => setMgrPhone(e.target.value)}
+                    placeholder="Phone (optional)"
+                    className="w-full rounded-lg border px-3 py-2 text-sm"
+                  />
+                </div>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={mgrPassword}
+                  onChange={(e) => setMgrPassword(e.target.value)}
+                  placeholder="Initial Password (min 8 characters)"
+                  className="w-full rounded-lg border px-3 py-2 text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={mgrBusy}
+                  className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-60"
+                >
+                  {mgrBusy ? "Creating..." : "Create Manager Account"}
+                </button>
+              </form>
             </div>
           </section>
         </div>

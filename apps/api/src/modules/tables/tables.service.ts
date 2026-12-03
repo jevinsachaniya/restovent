@@ -94,6 +94,7 @@ export class TablesService {
           restaurantId,
           tableId: table.id,
           token: tokenHash,
+          rawToken,
           isActive: true,
         },
       });
@@ -199,6 +200,58 @@ export class TablesService {
     return updated;
   }
 
+  async getQr(restaurantId: string, tableId: string) {
+    const table = await this.prisma.table.findFirst({
+      where: { id: tableId, restaurantId },
+      include: {
+        restaurant: { select: { slug: true } },
+        qrTokens: {
+          where: { isActive: true, revokedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+    if (!table) {
+      throw new NotFoundException('Table not found');
+    }
+
+    let activeQr = table.qrTokens[0];
+    let rawToken = activeQr?.rawToken ?? null;
+
+    if (!activeQr || !rawToken) {
+      rawToken = this.generateRawQrToken();
+      const tokenHash = this.hashToken(rawToken);
+      const now = new Date();
+      activeQr = await this.prisma.$transaction(async (tx) => {
+        await tx.qrToken.updateMany({
+          where: { tableId, restaurantId, isActive: true },
+          data: { isActive: false, revokedAt: now },
+        });
+        return tx.qrToken.create({
+          data: {
+            restaurantId,
+            tableId,
+            token: tokenHash,
+            rawToken,
+            isActive: true,
+          },
+        });
+      });
+    }
+
+    const qrScanUrl = this.buildQrScanUrl(table.restaurant.slug, rawToken);
+    const qrCodeDataUrl = await QRCode.toDataURL(qrScanUrl, { width: 320 });
+
+    return {
+      tableId,
+      tableNumber: table.tableNumber,
+      qrTokenId: activeQr.id,
+      qrScanUrl,
+      qrCodeDataUrl,
+    };
+  }
+
   async regenerateQr(
     restaurantId: string,
     tableId: string,
@@ -228,6 +281,7 @@ export class TablesService {
           restaurantId,
           tableId,
           token: tokenHash,
+          rawToken,
           isActive: true,
         },
       });

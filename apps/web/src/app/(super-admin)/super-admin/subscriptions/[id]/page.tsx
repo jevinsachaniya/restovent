@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { SUPER_ADMIN_NAV } from "@/lib/portal-nav";
 
@@ -259,18 +260,18 @@ function SubscriptionDetailContent() {
                     placeholder="Amount (₹)"
                     className="rounded-lg border px-3 py-2 text-sm"
                   />
-                  <select
+                  <CustomSelect
                     value={method}
-                    onChange={(e) => setMethod(e.target.value)}
-                    className="rounded-lg border px-3 py-2 text-sm"
-                  >
-                    <option value="UPI">UPI</option>
-                    <option value="BANK_TRANSFER">BANK_TRANSFER</option>
-                    <option value="CASH">CASH</option>
-                    <option value="CARD">CARD</option>
-                    <option value="NET_BANKING">NET_BANKING</option>
-                    <option value="OTHER">OTHER</option>
-                  </select>
+                    onChange={setMethod}
+                    options={[
+                      { value: "UPI", label: "UPI" },
+                      { value: "BANK_TRANSFER", label: "BANK_TRANSFER" },
+                      { value: "CASH", label: "CASH" },
+                      { value: "CARD", label: "CARD" },
+                      { value: "NET_BANKING", label: "NET_BANKING" },
+                      { value: "OTHER", label: "OTHER" },
+                    ]}
+                  />
                 </div>
                 <input
                   value={ref}

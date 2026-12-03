@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
@@ -175,18 +176,18 @@ export default function ManagerSubscriptionPage() {
                 {sub.plan.currency}. Your subscription activates once payment is verified by RESTOVENT.
               </p>
               <form onSubmit={initiateRenewal} className="space-y-3">
-                <select
+                <CustomSelect
                   value={method}
-                  onChange={(e) => setMethod(e.target.value)}
-                  className="w-full rounded-lg border px-3 py-2 text-sm"
-                >
-                  <option value="UPI">UPI</option>
-                  <option value="BANK_TRANSFER">BANK_TRANSFER</option>
-                  <option value="CARD">CARD</option>
-                  <option value="NET_BANKING">NET_BANKING</option>
-                  <option value="CASH">CASH</option>
-                  <option value="OTHER">OTHER</option>
-                </select>
+                  onChange={setMethod}
+                  options={[
+                    { value: "UPI", label: "UPI" },
+                    { value: "BANK_TRANSFER", label: "BANK_TRANSFER" },
+                    { value: "CARD", label: "CARD" },
+                    { value: "NET_BANKING", label: "NET_BANKING" },
+                    { value: "CASH", label: "CASH" },
+                    { value: "OTHER", label: "OTHER" },
+                  ]}
+                />
                 <input
                   value={ref}
                   onChange={(e) => setRef(e.target.value)}

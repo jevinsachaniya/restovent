@@ -37,6 +37,23 @@ interface CustomerBillResponse {
   };
 }
 
+type OnlineMethod = "UPI" | "NET_BANKING" | "CARD" | "OTHER";
+
+const ONLINE_PAYMENT_OPTIONS: {
+  id: OnlineMethod;
+  label: string;
+  subtitle: string;
+}[] = [
+  { id: "UPI", label: "UPI", subtitle: "GPay, PhonePe, Paytm, BHIM" },
+  {
+    id: "NET_BANKING",
+    label: "Net Banking",
+    subtitle: "HDFC, ICICI, SBI, Axis & more",
+  },
+  { id: "CARD", label: "Card", subtitle: "Credit / Debit Card" },
+  { id: "OTHER", label: "Other Online", subtitle: "Wallets & other modes" },
+];
+
 function CustomerBillContent() {
   const params = useParams<{ restaurantSlug: string }>();
   const [data, setData] = useState<CustomerBillResponse | null>(null);
@@ -44,6 +61,13 @@ function CustomerBillContent() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Temporary Test Online Payment UI state
+  const [payModalOpen, setPayModalOpen] = useState(false);
+  const [selectedMethod, setSelectedMethod] = useState<OnlineMethod>("UPI");
+  const [referenceNote, setReferenceNote] = useState("");
+  const [paying, setPaying] = useState(false);
+  const [paySuccess, setPaySuccess] = useState<string | null>(null);
 
   const loadBill = useCallback(async () => {
     setLoading(true);
@@ -97,6 +121,52 @@ function CustomerBillContent() {
       setBusy(false);
     }
   }
+
+  async function handleTestOnlinePayment() {
+    if (!data) return;
+    setPaying(true);
+    setError(null);
+    const idempotencyKey =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `pay-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    try {
+      const res = await apiFetch<CustomerBillResponse>(
+        "/public/bill/pay-test",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            idempotencyKey,
+            method: selectedMethod,
+            referenceNote: referenceNote.trim() || undefined,
+          }),
+        },
+        false,
+      );
+      setData(res);
+      setPayModalOpen(false);
+      setReferenceNote("");
+      setPaySuccess(
+        `Payment completed via ${selectedMethod} (Temporary Test Mode). Manager portal is updated.`,
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to complete test payment right now",
+      );
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  const outstanding = data
+    ? Math.max(
+        0,
+        Number(data.bill.grandTotal) - Number(data.bill.paidAmount),
+      )
+    : 0;
 
   return (
     <main className="min-h-screen w-full bg-neutral-50">
@@ -152,6 +222,12 @@ function CustomerBillContent() {
           </div>
         )}
 
+        {paySuccess && (
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800">
+            {paySuccess}
+          </div>
+        )}
+
         {loading ? (
           <div className="rounded-2xl border bg-white p-8 text-center text-sm text-neutral-500">
             Loading bill...
@@ -176,7 +252,7 @@ function CustomerBillContent() {
             </button>
           </div>
         ) : !data ? null : (
-          <div className="rounded-2xl border bg-white p-6 shadow-xs">
+          <div className="rounded-2xl border bg-white p-5 shadow-xs sm:p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b pb-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
@@ -270,16 +346,110 @@ function CustomerBillContent() {
               </div>
             </div>
 
-            {data.bill.paymentStatus !== "PAID" && (
-              <div className="mt-5 rounded-xl bg-neutral-100 px-4 py-3 text-xs text-neutral-600">
-                Your bill is ready. Online payment gateway integration will be
-                enabled in a future release — please pay via Cash/UPI/Card at
-                the counter.
+            {data.bill.paymentStatus !== "PAID" && outstanding > 0 && (
+              <div className="mt-5 space-y-3 border-t pt-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-neutral-900">
+                      Payable Balance: ₹{outstanding.toFixed(2)}
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      Temporary Online Payment (for testing) or pay at the
+                      counter.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPayModalOpen(true)}
+                    className="shrink-0 rounded-xl bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800"
+                  >
+                    Pay Online · ₹{outstanding.toFixed(2)}
+                  </button>
+                </div>
               </div>
             )}
           </div>
         )}
       </div>
+
+      {payModalOpen && data && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/50 backdrop-blur-xs sm:items-center sm:p-4">
+          <div className="w-full max-w-md rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-2xl">
+            <div className="flex items-start justify-between gap-3 border-b pb-4">
+              <div>
+                <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-800">
+                  Temporary Test Payment
+                </span>
+                <h3 className="mt-1.5 text-lg font-bold text-neutral-900">
+                  Pay ₹{outstanding.toFixed(2)}
+                </h3>
+                <p className="text-xs text-neutral-500">
+                  Select a payment option to test end-to-end bill settlement.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayModalOpen(false)}
+                className="rounded-lg border px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-100"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {ONLINE_PAYMENT_OPTIONS.map((opt) => (
+                <label
+                  key={opt.id}
+                  className={`flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-3 text-sm transition ${
+                    selectedMethod === opt.id
+                      ? "border-neutral-900 bg-neutral-50"
+                      : "hover:bg-neutral-50"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="radio"
+                      name="onlineMethod"
+                      checked={selectedMethod === opt.id}
+                      onChange={() => setSelectedMethod(opt.id)}
+                    />
+                    <div>
+                      <p className="font-semibold text-neutral-900">
+                        {opt.label}
+                      </p>
+                      <p className="text-xs text-neutral-500">{opt.subtitle}</p>
+                    </div>
+                  </div>
+                </label>
+              ))}
+            </div>
+
+            <div className="mt-4">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                Reference / UPI ID (Optional)
+              </label>
+              <input
+                type="text"
+                value={referenceNote}
+                onChange={(e) => setReferenceNote(e.target.value)}
+                placeholder="e.g. customer@upi or TXN12345"
+                className="w-full rounded-xl border px-3.5 py-2 text-sm"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={paying}
+              onClick={handleTestOnlinePayment}
+              className="mt-5 w-full rounded-xl bg-neutral-900 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60"
+            >
+              {paying
+                ? "Processing Payment..."
+                : `Confirm & Pay ₹${outstanding.toFixed(2)}`}
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

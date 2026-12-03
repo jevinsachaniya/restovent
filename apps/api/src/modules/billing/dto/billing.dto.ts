@@ -126,3 +126,22 @@ export class RecordBillPaymentDto {
   @IsString()
   referenceNote?: string;
 }
+
+export class CustomerTestPayDto {
+  @IsString()
+  @MinLength(8)
+  idempotencyKey!: string;
+
+  @IsIn([
+    PaymentMethod.UPI,
+    PaymentMethod.NET_BANKING,
+    PaymentMethod.CARD,
+    PaymentMethod.ONLINE,
+    PaymentMethod.OTHER,
+  ])
+  method!: 'UPI' | 'NET_BANKING' | 'CARD' | 'ONLINE' | 'OTHER';
+
+  @IsOptional()
+  @IsString()
+  referenceNote?: string;
+}

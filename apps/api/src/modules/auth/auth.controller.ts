@@ -14,6 +14,7 @@ import type { Request, Response } from 'express';
 import {
   PORTAL_COOKIES,
   PortalType,
+  resolveCookieSecurity,
   resolvePortalFromRequest,
 } from '../../common/constants/portal-cookies.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
@@ -173,8 +174,9 @@ export class AuthController {
     refreshToken: string,
     portal?: PortalType | null,
   ): void {
-    const isProd = this.configService.get<string>('NODE_ENV') === 'production';
-    const domain = this.configService.get<string>('COOKIE_DOMAIN') || undefined;
+    const { secure, sameSite, domain } = resolveCookieSecurity(
+      this.configService,
+    );
     const accessName = portal
       ? PORTAL_COOKIES[portal].access
       : ACCESS_TOKEN_COOKIE;
@@ -184,8 +186,8 @@ export class AuthController {
 
     res.cookie(accessName, accessToken, {
       httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
+      secure,
+      sameSite,
       path: '/api',
       domain,
       maxAge: 15 * 60 * 1000,
@@ -193,8 +195,8 @@ export class AuthController {
 
     res.cookie(refreshName, refreshToken, {
       httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
+      secure,
+      sameSite,
       path: '/api/auth',
       domain,
       maxAge: 7 * 24 * 60 * 60 * 1000,
@@ -202,8 +204,9 @@ export class AuthController {
   }
 
   private clearAuthCookies(res: Response, portal?: PortalType | null): void {
-    const isProd = this.configService.get<string>('NODE_ENV') === 'production';
-    const domain = this.configService.get<string>('COOKIE_DOMAIN') || undefined;
+    const { secure, sameSite, domain } = resolveCookieSecurity(
+      this.configService,
+    );
     const accessName = portal
       ? PORTAL_COOKIES[portal].access
       : ACCESS_TOKEN_COOKIE;
@@ -213,16 +216,16 @@ export class AuthController {
 
     res.clearCookie(accessName, {
       httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
+      secure,
+      sameSite,
       path: '/api',
       domain,
     });
 
     res.clearCookie(refreshName, {
       httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
+      secure,
+      sameSite,
       path: '/api/auth',
       domain,
     });

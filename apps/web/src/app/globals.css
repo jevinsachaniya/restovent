@@ -1,50 +1,69 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 :root {
-  --bg-page: #f8fafc;
-  --bg-card: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
-  --border-color: #e2e8f0;
-  --input-bg: #ffffff;
-  --input-text: #0f172a;
-  --input-border: #cbd5e1;
+  /* Official RESTOVENT Royal Navy & Signature Orange Brand Tokens */
+  --brand-primary: #001b56;
+  --brand-primary-hover: #0b2d70;
+  --brand-primary-light: #eaf0fa;
+  --brand-accent: #ff7e18;
+  --brand-accent-light: #fff1e5;
+  --brand-accent-text: #9a4100;
+
+  /* Semantic UI Tokens (shadcn/ui compatible) */
+  --background: #f4f6fa;
+  --foreground: #17243d;
+  --card: #ffffff;
+  --card-foreground: #17243d;
+  --popover: #ffffff;
+  --popover-foreground: #17243d;
+  --primary: #001b56;
+  --primary-foreground: #ffffff;
+  --secondary: #eaf0fa;
+  --secondary-foreground: #001b56;
+  --muted: #eaf0fa;
+  --muted-foreground: #667085;
+  --accent: #fff1e5;
+  --accent-foreground: #9a4100;
+  --destructive: #dc4040;
+  --destructive-foreground: #ffffff;
+  --border: #e5eaf2;
+  --input: #e5eaf2;
+  --ring: #001b56;
+
+  /* Semantic Status Tokens */
+  --status-success: #16834a;
+  --status-warning: #d97706;
+  --status-error: #dc4040;
+  --status-info: #2563eb;
+  --status-pending: #667085;
+
+  --radius: 0.75rem;
   color-scheme: light;
 }
 
-html.dark {
-  --bg-page: #09090b;
-  --bg-card: #141417;
-  --bg-subtle: #1f1f23;
-  --text-primary: #fafafa;
-  --text-secondary: #d4d4d8;
-  --text-muted: #a1a1aa;
-  --border-color: #27272a;
-  --input-bg: #09090b;
-  --input-text: #fafafa;
-  --input-border: #3f3f46;
-  color-scheme: dark;
-}
-
 @layer base {
+  html,
   body {
-    background-color: var(--bg-page);
-    color: var(--text-primary);
-    font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
-    transition: background-color 150ms ease, color 150ms ease;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+      BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo,
+      monospace;
   }
 
   input:not([type="checkbox"]):not([type="radio"]),
   select,
   textarea {
-    background-color: var(--input-bg);
-    color: var(--input-text);
-    border-color: var(--input-border);
+    background-color: var(--card);
+    color: var(--foreground);
+    border-color: var(--input);
     transition: border-color 150ms ease, box-shadow 150ms ease;
   }
 
@@ -52,24 +71,37 @@ html.dark {
   select:focus,
   textarea:focus {
     outline: none;
-    box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.08);
-  }
-
-  html.dark input:not([type="checkbox"]):not([type="radio"]):focus,
-  html.dark select:focus,
-  html.dark textarea:focus {
-    box-shadow: 0 0 0 2px rgba(250, 250, 250, 0.12);
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px rgba(0, 27, 86, 0.14);
   }
 
   input::placeholder,
   textarea::placeholder {
-    color: var(--text-muted);
+    color: var(--muted-foreground);
     opacity: 1;
   }
 
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23001B56' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.7rem center;
+    background-size: 0.95rem;
+    padding-right: 2.25rem !important;
+    cursor: pointer;
+  }
+
   select option {
-    background-color: var(--bg-card);
-    color: var(--text-primary);
+    background-color: var(--card);
+    color: var(--foreground);
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 
   button:not(:disabled),
@@ -86,69 +118,62 @@ html.dark {
   scrollbar-width: none;
 }
 
-/* Global Black & White theme surface mappings for consistent contrast across all pages */
-html.dark .bg-white {
-  background-color: var(--bg-card) !important;
+/* Central Royal Navy & Signature Orange surface mappings across existing pages */
+.bg-neutral-50 {
+  background-color: var(--background) !important;
 }
 
-html.dark .bg-white\/90 {
-  background-color: rgba(20, 20, 23, 0.9) !important;
+.bg-neutral-100 {
+  background-color: var(--muted) !important;
 }
 
-html.dark .bg-neutral-50 {
-  background-color: var(--bg-page) !important;
+.text-neutral-900 {
+  color: var(--foreground) !important;
 }
 
-html.dark .bg-neutral-100 {
-  background-color: var(--bg-subtle) !important;
+.text-neutral-800 {
+  color: #1f2f4d !important;
 }
 
-html.dark .text-neutral-900 {
-  color: #fafafa !important;
+.text-neutral-700 {
+  color: #2f405f !important;
 }
 
-html.dark .text-neutral-800 {
-  color: #e4e4e7 !important;
+.text-neutral-600,
+.text-neutral-500 {
+  color: var(--muted-foreground) !important;
 }
 
-html.dark .text-neutral-700 {
-  color: #d4d4d8 !important;
+.border,
+.border-b,
+.border-t,
+.border-r,
+.border-l,
+.border-neutral-200,
+.border-neutral-300 {
+  border-color: var(--border);
 }
 
-html.dark .text-neutral-600 {
-  color: #a1a1aa !important;
+.divide-y > :not(:first-child) {
+  border-color: var(--border);
 }
 
-html.dark .text-neutral-500 {
-  color: #a1a1aa !important;
+.bg-neutral-900 {
+  background-color: var(--brand-primary) !important;
+  color: var(--primary-foreground) !important;
 }
 
-html.dark .border,
-html.dark .border-b,
-html.dark .border-t,
-html.dark .border-neutral-200,
-html.dark .border-neutral-300 {
-  border-color: var(--border-color) !important;
+.hover\:bg-neutral-800:hover,
+.hover\:bg-neutral-900:hover {
+  background-color: var(--brand-primary-hover) !important;
+  color: var(--primary-foreground) !important;
 }
 
-html.dark .divide-y > :not(:first-child) {
-  border-color: var(--border-color) !important;
+.border-neutral-900 {
+  border-color: var(--brand-primary) !important;
 }
 
-html.dark .hover\:bg-neutral-50:hover,
-html.dark .hover\:bg-neutral-100:hover {
-  background-color: #27272a !important;
-}
-
-html.dark .bg-neutral-900 {
-  background-color: #fafafa !important;
-  color: #09090b !important;
-}
-
-html.dark .hover\:bg-neutral-800:hover {
-  background-color: #e4e4e7 !important;
-}
-
-html.dark .border-neutral-900 {
-  border-color: #fafafa !important;
+.hover\:bg-neutral-50:hover,
+.hover\:bg-neutral-100:hover {
+  background-color: var(--brand-primary-light) !important;
 }

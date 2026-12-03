@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
@@ -40,6 +41,7 @@ interface TableRow {
 
 interface QrResult {
   tableId?: string;
+  tableNumber?: string;
   qrScanUrl: string;
   qrCodeDataUrl: string;
 }
@@ -48,6 +50,7 @@ export default function ManagerTablesPage() {
   const [tables, setTables] = useState<TableRow[]>([]);
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [qrPreview, setQrPreview] = useState<QrResult | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -56,6 +59,8 @@ export default function ManagerTablesPage() {
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CreateTableValues>({
     resolver: zodResolver(createTableSchema),
@@ -104,6 +109,30 @@ export default function ManagerTablesPage() {
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to create table");
+    }
+  }
+
+  async function handleViewQr(tableId: string) {
+    setBusyId(tableId);
+    setError(null);
+    setCopiedUrl(false);
+    try {
+      const res = await apiFetch<QrResult>(`/manager/tables/${tableId}/qr`);
+      setQrPreview(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Failed to load QR");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleCopyUrl(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      // Fallback ignored if clipboard denied
     }
   }
 
@@ -182,17 +211,18 @@ export default function ManagerTablesPage() {
                 <label className="block text-xs font-medium text-neutral-700">
                   Branch
                 </label>
-                <select
-                  {...register("branchId")}
-                  className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">Select branch...</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.code})
-                    </option>
-                  ))}
-                </select>
+                <CustomSelect
+                  value={watch("branchId") ?? ""}
+                  onChange={(val) =>
+                    setValue("branchId", val, { shouldValidate: true })
+                  }
+                  placeholder="Select branch..."
+                  options={branches.map((b) => ({
+                    value: b.id,
+                    label: `${b.name} (${b.code})`,
+                  }))}
+                  className="mt-1"
+                />
                 {errors.branchId && (
                   <p className="mt-1 text-xs text-red-600">
                     {errors.branchId.message}
@@ -253,6 +283,7 @@ export default function ManagerTablesPage() {
             <div className="rounded-lg border bg-white p-6 text-center">
               <h3 className="text-sm font-semibold text-neutral-900">
                 Printable Table QR Code
+                {qrPreview.tableNumber ? ` · ${qrPreview.tableNumber}` : ""}
               </h3>
               <img
                 src={qrPreview.qrCodeDataUrl}
@@ -262,10 +293,25 @@ export default function ManagerTablesPage() {
               <p className="break-all text-xs text-neutral-500">
                 {qrPreview.qrScanUrl}
               </p>
-              <div className="mt-3 flex justify-center gap-2">
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyUrl(qrPreview.qrScanUrl)}
+                  className="rounded border px-3 py-1.5 text-xs font-medium hover:bg-neutral-50"
+                >
+                  {copiedUrl ? "Copied!" : "Copy Link"}
+                </button>
+                <a
+                  href={qrPreview.qrScanUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded border px-3 py-1.5 text-xs font-medium hover:bg-neutral-50"
+                >
+                  Open Link
+                </a>
                 <a
                   href={qrPreview.qrCodeDataUrl}
-                  download="table-qr.png"
+                  download={`table-${qrPreview.tableNumber ?? "qr"}.png`}
                   className="rounded border px-3 py-1.5 text-xs font-medium hover:bg-neutral-50"
                 >
                   Download PNG
@@ -349,6 +395,14 @@ export default function ManagerTablesPage() {
                           )}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busyId === t.id}
+                            onClick={() => handleViewQr(t.id)}
+                            className="whitespace-nowrap rounded-lg bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-800"
+                          >
+                            View QR
+                          </button>
                           <button
                             type="button"
                             disabled={busyId === t.id}
@@ -442,6 +496,14 @@ export default function ManagerTablesPage() {
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex flex-wrap justify-end gap-1.5">
+                              <button
+                                type="button"
+                                disabled={busyId === t.id}
+                                onClick={() => handleViewQr(t.id)}
+                                className="whitespace-nowrap rounded bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-800"
+                              >
+                                View QR
+                              </button>
                               <button
                                 type="button"
                                 disabled={busyId === t.id}

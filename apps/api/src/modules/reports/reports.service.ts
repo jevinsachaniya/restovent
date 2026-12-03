@@ -112,6 +112,68 @@ export class ReportsService {
       methodMap.set(p.method, rec);
     }
 
+    // Hourly order distribution & status breakdown
+    const orders = await this.prisma.order.findMany({
+      where: {
+        restaurantId,
+        ...(branchId ? { branchId } : {}),
+        createdAt: {
+          gte: startDate,
+          lte: endDate,
+        },
+      },
+      select: {
+        status: true,
+        subtotal: true,
+        createdAt: true,
+      },
+    });
+
+    const hourlyBuckets = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      label: this.formatHourLabel(hour),
+      ordersCount: 0,
+      revenue: new Prisma.Decimal(0),
+    }));
+
+    const statusMap = new Map<string, number>();
+    let activeOrderRevenue = new Prisma.Decimal(0);
+    let activeOrderCount = 0;
+
+    for (const ord of orders) {
+      statusMap.set(ord.status, (statusMap.get(ord.status) ?? 0) + 1);
+      if (ord.status !== 'REJECTED' && ord.status !== 'CANCELLED') {
+        const hr = ord.createdAt.getHours();
+        const bucket = hourlyBuckets[hr];
+        if (bucket) {
+          bucket.ordersCount += 1;
+          bucket.revenue = bucket.revenue.add(ord.subtotal);
+        }
+        activeOrderCount += 1;
+        activeOrderRevenue = activeOrderRevenue.add(ord.subtotal);
+      }
+    }
+
+    const hourlyOrders = hourlyBuckets.map((b) => ({
+      hour: b.hour,
+      label: b.label,
+      ordersCount: b.ordersCount,
+      revenue: b.revenue.toDecimalPlaces(2).toString(),
+    }));
+
+    const peakHour = hourlyOrders.reduce<(typeof hourlyOrders)[number] | null>(
+      (best, cur) =>
+        cur.ordersCount > 0 && (!best || cur.ordersCount > best.ordersCount)
+          ? cur
+          : best,
+      null,
+    );
+
+    const averageOrderValue =
+      activeOrderCount > 0
+        ? activeOrderRevenue.div(activeOrderCount).toDecimalPlaces(2).toString()
+        : '0.00';
+
     return {
       range: {
         from: startDate.toISOString(),
@@ -126,6 +188,16 @@ export class ReportsService {
         serviceCharges: serviceCharges.toDecimalPlaces(2).toString(),
         discounts: discounts.toDecimalPlaces(2).toString(),
       },
+      ordersSummary: {
+        totalOrders: orders.length,
+        activeOrders: activeOrderCount,
+        averageOrderValue,
+        peakHour,
+      },
+      hourlyOrders,
+      orderStatusBreakdown: Array.from(statusMap.entries()).map(
+        ([status, count]) => ({ status, count }),
+      ),
       paymentMethodBreakdown: Array.from(methodMap.values()).map((m) => ({
         method: m.method,
         count: m.count,
@@ -138,6 +210,13 @@ export class ReportsService {
         paidAmount: d.paidAmount.toDecimalPlaces(2).toString(),
       })),
     };
+  }
+
+  private formatHourLabel(hour: number): string {
+    if (hour === 0) return '12 AM';
+    if (hour < 12) return `${hour} AM`;
+    if (hour === 12) return '12 PM';
+    return `${hour - 12} PM`;
   }
 
   private startOfToday(): Date {

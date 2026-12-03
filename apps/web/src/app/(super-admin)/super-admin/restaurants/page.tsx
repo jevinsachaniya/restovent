@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { SUPER_ADMIN_NAV } from "@/lib/portal-nav";
 
@@ -136,19 +137,21 @@ export default function SuperAdminRestaurantsPage() {
             placeholder="Search name, slug, email, city..."
             className="w-64 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-900"
           />
-          <select
+          <CustomSelect
             value={statusFilter}
-            onChange={(e) => {
+            onChange={(val) => {
               setPage(1);
-              setStatusFilter(e.target.value);
+              setStatusFilter(val);
             }}
-            className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-neutral-900"
-          >
-            <option value="">All Statuses</option>
-            <option value="ACTIVE">ACTIVE</option>
-            <option value="PENDING">PENDING</option>
-            <option value="SUSPENDED">SUSPENDED</option>
-          </select>
+            placeholder="All Statuses"
+            options={[
+              { value: "", label: "All Statuses" },
+              { value: "ACTIVE", label: "ACTIVE" },
+              { value: "PENDING", label: "PENDING" },
+              { value: "SUSPENDED", label: "SUSPENDED" },
+            ]}
+            className="w-44"
+          />
         </div>
 
         <Link

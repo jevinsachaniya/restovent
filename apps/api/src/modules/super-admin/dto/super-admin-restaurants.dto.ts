@@ -96,6 +96,23 @@ export class UpdateRestaurantByAdminDto {
   isOpen?: boolean;
 }
 
+export class CreateRestaurantManagerDto {
+  @IsString()
+  @MinLength(2)
+  fullName!: string;
+
+  @IsEmail()
+  email!: string;
+
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @IsString()
+  @MinLength(8, { message: 'Password must be at least 8 characters long' })
+  password!: string;
+}
+
 export class SuspendRestaurantDto {
   @IsString()
   @MinLength(5, {
