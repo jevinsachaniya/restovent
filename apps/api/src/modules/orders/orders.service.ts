@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
 import { BillingService } from '../billing/billing.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { ValidatedTableSession } from '../qr-sessions/qr-sessions.service.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { CreatePublicOrderDto } from './dto/orders.dto.js';
@@ -20,6 +21,7 @@ export class OrdersService {
     private readonly auditLog: AuditLogService,
     private readonly realtime: RealtimeGateway,
     private readonly billingService: BillingService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async placeCustomerOrder(
@@ -228,6 +230,14 @@ export class OrdersService {
       createdAt: createdOrder.createdAt,
     });
 
+    await this.notifications.createNotification({
+      restaurantId: session.restaurantId,
+      type: 'ORDER_NEW',
+      title: `New Order · Table ${createdOrder.table.tableNumber}`,
+      body: `Order ${createdOrder.orderNumber} placed for ₹${createdOrder.subtotal.toString()}`,
+      idempotencyKey: `notif-order-new-${createdOrder.id}`,
+    });
+
     return createdOrder;
   }
 
@@ -369,6 +379,7 @@ export class OrdersService {
       {
         orderId: updated.id,
         orderNumber: updated.orderNumber,
+        tableNumber: updated.table.tableNumber,
         status: updated.status,
       },
       updated.branchId,
@@ -379,6 +390,23 @@ export class OrdersService {
       tableNumber: updated.table.tableNumber,
       status: updated.status,
     });
+
+    await Promise.all([
+      this.notifications.createNotification({
+        restaurantId,
+        type: 'KITCHEN_ORDER_ACCEPTED',
+        title: `New Kitchen Order · Table ${updated.table.tableNumber}`,
+        body: `Order ${updated.orderNumber} accepted — ready to prepare`,
+        idempotencyKey: `notif-kitchen-acc-${updated.id}`,
+      }),
+      this.notifications.createNotification({
+        restaurantId,
+        type: 'ORDER_ACCEPTED',
+        title: `Order Accepted · Table ${updated.table.tableNumber}`,
+        body: `Order ${updated.orderNumber} accepted and sent to kitchen`,
+        idempotencyKey: `notif-mgr-acc-${updated.id}`,
+      }),
+    ]);
 
     await this.billingService.syncBillForSession(updated.tableSessionId);
 

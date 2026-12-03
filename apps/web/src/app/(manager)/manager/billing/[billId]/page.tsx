@@ -1,11 +1,13 @@
 "use client";
 
+import { Download } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
+import { aggregateBillItems, downloadBillReceipt } from "@/lib/download-bill";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
 interface BillDetail {
@@ -20,6 +22,15 @@ interface BillDetail {
   grandTotal: string;
   paidAmount: string;
   paymentStatus: string;
+  createdAt?: string;
+  restaurantDetails?: {
+    restaurantName: string;
+    ownerName: string | null;
+    phone: string | null;
+    email: string | null;
+    address: string | null;
+    tableNumber: string | null;
+  };
   taxBreakdown: {
     name: string;
     rate: string;
@@ -184,7 +195,7 @@ function BillDetailContent() {
             </div>
 
             <ul className="mt-4 divide-y text-sm">
-              {bill.items.map((item) => (
+              {aggregateBillItems(bill.items).map((item) => (
                 <li key={item.id} className="flex justify-between py-2">
                   <div>
                     <p className="font-medium">
@@ -300,19 +311,50 @@ function BillDetailContent() {
             )}
 
             <div className="rounded-lg border bg-white p-6">
-              <div className="mb-3 flex items-center justify-between">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-semibold">Payment History</h2>
-                {bill.tableSession.status === "ACTIVE" &&
-                  bill.paymentStatus === "PAID" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {bill.paymentStatus === "PAID" && (
                     <button
                       type="button"
-                      disabled={busy}
-                      onClick={closeSession}
-                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      onClick={() =>
+                        downloadBillReceipt({
+                          billNumber: bill.billNumber,
+                          restaurantName: bill.restaurantDetails?.restaurantName,
+                          ownerName: bill.restaurantDetails?.ownerName,
+                          phone: bill.restaurantDetails?.phone,
+                          email: bill.restaurantDetails?.email,
+                          address: bill.restaurantDetails?.address,
+                          tableLabel: `Table ${bill.tableSession.table.tableNumber}`,
+                          createdAt: bill.createdAt,
+                          subtotal: bill.subtotal,
+                          discountAmount: bill.discountAmount,
+                          serviceCharge: bill.serviceCharge,
+                          grandTotal: bill.grandTotal,
+                          paidAmount: bill.paidAmount,
+                          paymentStatus: bill.paymentStatus,
+                          taxBreakdown: bill.taxBreakdown,
+                          items: bill.items,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#001B56] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B2D70]"
                     >
-                      Close Table Session
+                      <Download className="h-3.5 w-3.5" />
+                      Download Payment Bill
                     </button>
                   )}
+                  {bill.tableSession.status === "ACTIVE" &&
+                    bill.paymentStatus === "PAID" && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={closeSession}
+                        className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      >
+                        Close Table Session
+                      </button>
+                    )}
+                </div>
               </div>
               {bill.payments.length === 0 ? (
                 <p className="text-sm text-neutral-500">

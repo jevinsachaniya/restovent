@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { OrderStatus } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { StartPreparationDto, UpdateEtaDto } from './dto/kitchen.dto.js';
 
@@ -13,6 +14,7 @@ export class KitchenService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeGateway,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async getQueue(restaurantId: string, branchId: string) {
@@ -142,12 +144,21 @@ export class KitchenService {
       {
         orderId: updated.id,
         orderNumber: updated.orderNumber,
+        tableNumber: updated.table.tableNumber,
         status: updated.status,
         estimatedPrepMinutes: updated.estimatedPrepMinutes,
         estimatedCompletionAt,
       },
       branchId,
     );
+
+    await this.notifications.createNotification({
+      restaurantId,
+      type: 'ORDER_PREPARING',
+      title: `Preparing · Table ${updated.table.tableNumber}`,
+      body: `Kitchen started preparing Order ${updated.orderNumber} (ETA ${updated.estimatedPrepMinutes ?? 15} mins)`,
+      idempotencyKey: `notif-mgr-prep-${updated.id}`,
+    });
 
     return {
       ...updated,
@@ -221,6 +232,7 @@ export class KitchenService {
       {
         orderId: updated.id,
         orderNumber: updated.orderNumber,
+        tableNumber: updated.table.tableNumber,
         status: updated.status,
         estimatedPrepMinutes: updated.estimatedPrepMinutes,
         estimatedCompletionAt,
@@ -294,11 +306,20 @@ export class KitchenService {
       {
         orderId: updated.id,
         orderNumber: updated.orderNumber,
+        tableNumber: updated.table.tableNumber,
         status: updated.status,
         readyAt: now.toISOString(),
       },
       branchId,
     );
+
+    await this.notifications.createNotification({
+      restaurantId,
+      type: 'ORDER_READY_TO_SERVE',
+      title: `Ready to Serve · Table ${updated.table.tableNumber}`,
+      body: `Order ${updated.orderNumber} for Table ${updated.table.tableNumber} is ready to serve!`,
+      idempotencyKey: `notif-mgr-ready-${updated.id}`,
+    });
 
     return updated;
   }

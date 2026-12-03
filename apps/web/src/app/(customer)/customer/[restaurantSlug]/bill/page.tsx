@@ -1,11 +1,13 @@
 "use client";
 
+import { Download, Printer } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { RestoventLogo } from "@/components/brand/RestoventLogo";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
 import { ApiError, apiFetch } from "@/lib/api";
+import { aggregateBillItems, downloadBillReceipt } from "@/lib/download-bill";
 
 interface CustomerBillResponse {
   sessionStatus: string;
@@ -20,6 +22,15 @@ interface CustomerBillResponse {
     grandTotal: string;
     paidAmount: string;
     paymentStatus: string;
+    createdAt?: string;
+    restaurantDetails?: {
+      restaurantName: string;
+      ownerName: string | null;
+      phone: string | null;
+      email: string | null;
+      address: string | null;
+      tableNumber: string | null;
+    };
     taxBreakdown: {
       name: string;
       rate: string;
@@ -283,7 +294,7 @@ function CustomerBillContent() {
             </div>
 
             <ul className="divide-y text-sm">
-              {data.bill.items.map((item) => (
+              {aggregateBillItems(data.bill.items).map((item) => (
                 <li
                   key={item.id}
                   className="flex items-center justify-between gap-3 py-3"
@@ -364,6 +375,59 @@ function CustomerBillContent() {
                     className="shrink-0 rounded-xl bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800"
                   >
                     Pay Online · ₹{outstanding.toFixed(2)}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {data.bill.paymentStatus === "PAID" && (
+              <div className="mt-5 flex flex-col gap-3 border-t border-[#E5EAF2] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold text-[#16834A]">
+                    Payment Complete · Bill Settled
+                  </p>
+                  <p className="text-xs text-[#667085]">
+                    Download or print a copy of your payment bill.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadBillReceipt({
+                        billNumber: data.bill.billNumber,
+                        restaurantName:
+                          data.bill.restaurantDetails?.restaurantName,
+                        ownerName: data.bill.restaurantDetails?.ownerName,
+                        phone: data.bill.restaurantDetails?.phone,
+                        email: data.bill.restaurantDetails?.email,
+                        address: data.bill.restaurantDetails?.address,
+                        tableLabel: data.bill.restaurantDetails?.tableNumber
+                          ? `Table ${data.bill.restaurantDetails.tableNumber}`
+                          : undefined,
+                        createdAt: data.bill.createdAt,
+                        subtotal: data.bill.subtotal,
+                        discountAmount: data.bill.discountAmount,
+                        serviceCharge: data.bill.serviceCharge,
+                        grandTotal: data.bill.grandTotal,
+                        paidAmount: data.bill.paidAmount,
+                        paymentStatus: data.bill.paymentStatus,
+                        taxBreakdown: data.bill.taxBreakdown,
+                        items: data.bill.items,
+                      })
+                    }
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#001B56] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0B2D70]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download Payment Bill
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-2 rounded-xl border border-[#E5EAF2] bg-white px-4 py-2.5 text-xs font-semibold text-[#17243D] transition hover:bg-[#EAF0FA]"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print / PDF
                   </button>
                 </div>
               </div>

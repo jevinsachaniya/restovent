@@ -184,11 +184,20 @@ export class AuthController {
       ? PORTAL_COOKIES[portal].refresh
       : REFRESH_TOKEN_COOKIE;
 
-    res.cookie(accessName, accessToken, {
+    // Clear any legacy /api-scoped access cookie so it never shadows path: '/'
+    res.clearCookie(accessName, {
       httpOnly: true,
       secure,
       sameSite,
       path: '/api',
+      domain,
+    });
+
+    res.cookie(accessName, accessToken, {
+      httpOnly: true,
+      secure,
+      sameSite,
+      path: '/',
       domain,
       maxAge: 15 * 60 * 1000,
     });
@@ -218,7 +227,7 @@ export class AuthController {
       httpOnly: true,
       secure,
       sameSite,
-      path: '/api',
+      path: '/',
       domain,
     });
 

@@ -17,6 +17,7 @@ import { BranchesModule } from './modules/branches/branches.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
 import { KitchenModule } from './modules/kitchen/kitchen.module.js';
 import { MenuModule } from './modules/menu/menu.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 import { PortalsModule } from './modules/portals/portals.module.js';
 import { PublicMenuModule } from './modules/public-menu/public-menu.module.js';
@@ -54,6 +55,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     StaffModule,
     CategoriesModule,
     MenuModule,
+    NotificationsModule,
     StorageModule,
     PublicMenuModule,
     TablesModule,

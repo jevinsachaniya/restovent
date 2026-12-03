@@ -24,7 +24,7 @@ const SOCKET_URL =
 
 export default function ManagerOrdersPage() {
   const [orders, setOrders] = useState<OrderRow[]>([]);
-  const [statusFilter, setStatusFilter] = useState("PENDING");
+  const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -126,13 +126,13 @@ export default function ManagerOrdersPage() {
     >
       <div className="mb-4 flex flex-wrap gap-2">
         {[
+          "",
           "PENDING",
           "ACCEPTED",
           "PREPARING",
           "READY",
           "SERVED",
           "REJECTED",
-          "",
         ].map((st) => (
           <button
             key={st || "ALL"}

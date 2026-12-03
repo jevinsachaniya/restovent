@@ -353,7 +353,15 @@ export class BillingService {
       throw new NotFoundException('Bill not found');
     }
 
-    return bill;
+    const restaurantDetails = await this.getRestaurantReceiptDetails(
+      restaurantId,
+      bill.tableSession.table.tableNumber,
+    );
+
+    return {
+      ...bill,
+      restaurantDetails,
+    };
   }
 
   async generateBillForSession(
@@ -907,9 +915,71 @@ export class BillingService {
       throw new NotFoundException('No bill generated for this table session yet');
     }
 
+    const snap = bill.restaurantSnapshot as {
+      table?: { tableNumber?: string };
+    } | null;
+    const restaurantDetails = await this.getRestaurantReceiptDetails(
+      session.restaurantId,
+      snap?.table?.tableNumber ?? undefined,
+    );
+
     return {
       sessionStatus: session.status,
-      bill,
+      bill: {
+        ...bill,
+        restaurantDetails,
+      },
+    };
+  }
+
+  private async getRestaurantReceiptDetails(
+    restaurantId: string,
+    tableNumber?: string,
+  ) {
+    const [restaurant, managerUser] = await Promise.all([
+      this.prisma.restaurant.findUnique({
+        where: { id: restaurantId },
+        select: {
+          name: true,
+          phone: true,
+          email: true,
+          address: true,
+          city: true,
+          state: true,
+        },
+      }),
+      this.prisma.restaurantUser.findFirst({
+        where: {
+          restaurantId,
+          isActive: true,
+          user: {
+            userRoles: {
+              some: {
+                restaurantId,
+                role: { name: 'RESTAURANT_MANAGER' },
+              },
+            },
+          },
+        },
+        select: {
+          user: { select: { fullName: true } },
+        },
+      }),
+    ]);
+
+    const addressParts = [
+      restaurant?.address,
+      restaurant?.city,
+      restaurant?.state,
+    ].filter(Boolean);
+
+    return {
+      restaurantName: restaurant?.name ?? 'RESTOVENT Restaurant',
+      ownerName: managerUser?.user.fullName ?? null,
+      phone: restaurant?.phone ?? null,
+      email: restaurant?.email ?? null,
+      address: addressParts.length > 0 ? addressParts.join(', ') : null,
+      tableNumber: tableNumber ?? null,
     };
   }
 

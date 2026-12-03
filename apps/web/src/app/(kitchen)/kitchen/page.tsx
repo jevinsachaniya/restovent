@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { io } from "socket.io-client";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
 import { ApiError, apiFetch } from "@/lib/api";
+import { KITCHEN_NAV } from "@/lib/portal-nav";
 
 interface KitchenOrderItem {
   id: string;
@@ -80,7 +81,10 @@ export default function KitchenDashboardPage() {
 
   useEffect(() => {
     setNowMs(Date.now());
-    const socket = io(SOCKET_URL, { withCredentials: true });
+    const socket = io(SOCKET_URL, {
+      withCredentials: true,
+      auth: { portal: "kitchen" },
+    });
     socket.on("kitchen.order_accepted", () => void load());
     socket.on("order.status_updated", () => void load());
     const poll = setInterval(() => void load(), 15000);
@@ -162,6 +166,7 @@ export default function KitchenDashboardPage() {
       subtitle="RESTOVENT Kitchen"
       requiredRole="KITCHEN_STAFF"
       loginPath="/kitchen/login"
+      navLinks={KITCHEN_NAV}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-neutral-600">

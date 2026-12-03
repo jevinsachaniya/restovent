@@ -67,17 +67,23 @@ export function PortalLoginForm({
   async function onSubmit(values: LoginValues) {
     setServerError(null);
     try {
-      await apiFetch<{ user: AuthUser }>("/auth/login", {
-        method: "POST",
-        body: JSON.stringify({
-          email: values.email,
-          password: values.password,
-          portal,
-        }),
-      });
+      await apiFetch<{ user: AuthUser }>(
+        "/auth/login",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            email: values.email,
+            password: values.password,
+            portal,
+          }),
+        },
+        false,
+      );
       router.replace(redirectTo);
     } catch (err) {
       if (err instanceof ApiError) {
+        setServerError(err.message);
+      } else if (err instanceof Error && err.message) {
         setServerError(err.message);
       } else {
         setServerError("Unable to sign in right now. Please try again.");

@@ -53,11 +53,20 @@ export class QrSessionsController {
       this.configService,
     );
 
-    res.cookie(TABLE_SESSION_COOKIE, result.rawSessionToken, {
+    // Clear any legacy /api-scoped cookie so it never shadows the new path: '/' cookie
+    res.clearCookie(TABLE_SESSION_COOKIE, {
       httpOnly: true,
       secure,
       sameSite,
       path: '/api',
+      domain,
+    });
+
+    res.cookie(TABLE_SESSION_COOKIE, result.rawSessionToken, {
+      httpOnly: true,
+      secure,
+      sameSite,
+      path: '/',
       domain,
       maxAge: 4 * 60 * 60 * 1000,
     });

@@ -79,14 +79,27 @@ export async function apiFetch<T>(
     headers.set("X-CSRF-Protection", "1");
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    method,
-    headers,
-    credentials: "include",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      method,
+      headers,
+      credentials: "include",
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      "Cannot connect to server. Please make sure the API server is running and try again.",
+    );
+  }
 
-  if (response.status === 401 && retryOnAuth && path !== "/auth/refresh") {
+  if (
+    response.status === 401 &&
+    retryOnAuth &&
+    path !== "/auth/refresh" &&
+    path !== "/auth/login"
+  ) {
     const refreshed = await tryRefreshSession();
     if (refreshed) {
       return apiFetch<T>(path, options, false);

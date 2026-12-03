@@ -14,6 +14,12 @@ export const MANAGER_NAV = [
   { label: "Menu", href: "/manager/menu" },
   { label: "Tables & QR", href: "/manager/tables" },
   { label: "Orders", href: "/manager/orders" },
+  { label: "Notifications", href: "/manager/notifications" },
   { label: "Billing", href: "/manager/billing" },
   { label: "Subscription", href: "/manager/subscription" },
+];
+
+export const KITCHEN_NAV = [
+  { label: "Live Queue", href: "/kitchen" },
+  { label: "Notifications", href: "/kitchen/notifications" },
 ];

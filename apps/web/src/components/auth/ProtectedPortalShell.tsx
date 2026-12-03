@@ -1,11 +1,18 @@
 "use client";
 
-import { Menu, X } from "lucide-react";
+import { Bell, Menu, Volume2, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { io } from "socket.io-client";
 import { RestoventLogo } from "@/components/brand/RestoventLogo";
 import { AuthUser, apiFetch } from "@/lib/api";
+import {
+  NotificationSoundId,
+  getSavedNotificationSound,
+  playNotificationSound,
+  saveNotificationSound,
+} from "@/lib/notification-sound";
 
 export interface PortalNavLink {
   label: string;
@@ -20,6 +27,16 @@ interface ProtectedPortalShellProps {
   navLinks?: PortalNavLink[];
   children: React.ReactNode;
 }
+
+interface LiveToast {
+  id: string;
+  title: string;
+  body: string;
+  href: string;
+}
+
+const SOCKET_URL =
+  process.env.NEXT_PUBLIC_SOCKET_URL ?? "http://localhost:4000";
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -41,8 +58,59 @@ export function ProtectedPortalShell({
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [soundId, setSoundId] = useState<NotificationSoundId>("chime");
+  const [toast, setToast] = useState<LiveToast | null>(null);
+  const prevUnreadRef = useRef<number | null>(null);
+  const soundIdRef = useRef<NotificationSoundId>("chime");
 
   const isSuperAdmin = requiredRole === "SUPER_ADMIN";
+  const isManager = requiredRole === "RESTAURANT_MANAGER";
+  const isKitchen = requiredRole === "KITCHEN_STAFF";
+  const soundEnabled = soundId !== "mute";
+
+  useEffect(() => {
+    if (!isManager && !isKitchen) return;
+    const portal = isManager ? "manager" : "kitchen";
+    const syncSound = () => {
+      const saved = getSavedNotificationSound(portal);
+      setSoundId(saved);
+      soundIdRef.current = saved;
+    };
+    syncSound();
+    window.addEventListener("rv:sound-changed", syncSound);
+    return () => window.removeEventListener("rv:sound-changed", syncSound);
+  }, [isKitchen, isManager]);
+  const notificationsPath = isManager
+    ? "/manager/notifications"
+    : isKitchen
+      ? "/kitchen/notifications"
+      : null;
+
+  const refreshUnreadCount = useCallback(
+    async (playOnIncrease = false) => {
+      if (!isManager && !isKitchen) return;
+      try {
+        const endpoint = isManager
+          ? "/manager/notifications"
+          : "/kitchen/notifications";
+        const data = await apiFetch<{ unreadCount: number }>(endpoint);
+        if (
+          playOnIncrease &&
+          prevUnreadRef.current !== null &&
+          data.unreadCount > prevUnreadRef.current &&
+          soundIdRef.current !== "mute"
+        ) {
+          playNotificationSound(soundIdRef.current);
+        }
+        prevUnreadRef.current = data.unreadCount;
+        setUnreadCount(data.unreadCount);
+      } catch {
+        // Ignore transient errors
+      }
+    },
+    [isKitchen, isManager],
+  );
 
   useEffect(() => {
     let active = true;
@@ -68,12 +136,101 @@ export function ProtectedPortalShell({
   }, [loginPath, requiredRole, router]);
 
   useEffect(() => {
+    if (!user || (!isManager && !isKitchen)) return;
+    void refreshUnreadCount(false);
+
+    const portal = isManager ? "manager" : "kitchen";
+    const socket = io(SOCKET_URL, {
+      withCredentials: true,
+      auth: { portal },
+    });
+
+    const showToast = (t: Omit<LiveToast, "id">) => {
+      const id = String(Date.now());
+      setToast({ id, ...t });
+      if (soundIdRef.current !== "mute") {
+        playNotificationSound(soundIdRef.current);
+      }
+      void refreshUnreadCount(false);
+      window.dispatchEvent(new Event("rv:notifications-updated"));
+      setTimeout(() => {
+        setToast((cur) => (cur?.id === id ? null : cur));
+      }, 6000);
+    };
+
+    if (isManager) {
+      socket.on(
+        "order.created",
+        (payload: { orderNumber?: string; tableNumber?: string }) => {
+          showToast({
+            title: `New Order${payload.tableNumber ? ` · Table ${payload.tableNumber}` : ""}`,
+            body: `Order ${payload.orderNumber ?? ""} received from customer.`,
+            href: "/manager/orders",
+          });
+        },
+      );
+      socket.on(
+        "order.status_updated",
+        (payload: {
+          status?: string;
+          orderNumber?: string;
+          tableNumber?: string;
+        }) => {
+          if (payload.status === "ACCEPTED") {
+            showToast({
+              title: `Order Accepted${payload.tableNumber ? ` · Table ${payload.tableNumber}` : ""}`,
+              body: `Order ${payload.orderNumber ?? ""} accepted and sent to kitchen.`,
+              href: "/manager/orders",
+            });
+          } else if (payload.status === "PREPARING") {
+            showToast({
+              title: `Preparing${payload.tableNumber ? ` · Table ${payload.tableNumber}` : ""}`,
+              body: `Kitchen started preparing Order ${payload.orderNumber ?? ""}.`,
+              href: "/manager/orders",
+            });
+          } else if (payload.status === "READY") {
+            showToast({
+              title: `Ready to Serve${payload.tableNumber ? ` · Table ${payload.tableNumber}` : ""}`,
+              body: `Order ${payload.orderNumber ?? ""} is ready for pickup!`,
+              href: "/manager/orders",
+            });
+          }
+        },
+      );
+    }
+
+    if (isKitchen) {
+      socket.on(
+        "kitchen.order_accepted",
+        (payload: { orderNumber?: string; tableNumber?: string }) => {
+          showToast({
+            title: `New Kitchen Order${payload.tableNumber ? ` · Table ${payload.tableNumber}` : ""}`,
+            body: `Order ${payload.orderNumber ?? ""} accepted — start preparation.`,
+            href: "/kitchen",
+          });
+        },
+      );
+    }
+
+    const pollTimer = setInterval(() => {
+      void refreshUnreadCount(true);
+    }, 5000);
+
+    return () => {
+      clearInterval(pollTimer);
+      socket.disconnect();
+    };
+  }, [isKitchen, isManager, refreshUnreadCount, user]);
+
+  useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
 
   async function handleLogout() {
     try {
       await apiFetch("/auth/logout", { method: "POST" }, false);
+    } catch {
+      // Redirect to login even if API is unreachable
     } finally {
       router.replace(loginPath);
     }
@@ -95,7 +252,10 @@ export function ProtectedPortalShell({
   const resolvedNavLinks =
     navLinks.length > 0
       ? navLinks
-      : [{ label: "Live Queue", href: pathname || "/kitchen" }];
+      : [
+          { label: "Live Queue", href: "/kitchen" },
+          { label: "Notifications", href: "/kitchen/notifications" },
+        ];
 
   function renderNavItems() {
     return (
@@ -107,8 +267,10 @@ export function ProtectedPortalShell({
           const active =
             pathname === item.href ||
             (item.href !== "/manager" &&
+              item.href !== "/kitchen" &&
               item.href !== "/super-admin" &&
               pathname.startsWith(item.href));
+          const isNotifLink = item.href.endsWith("/notifications");
           return (
             <Link
               key={item.href}
@@ -121,9 +283,16 @@ export function ProtectedPortalShell({
               }`}
             >
               <span>{item.label}</span>
-              {active && (
-                <span className="h-2 w-2 rounded-full bg-[#FF7E18]" />
-              )}
+              <span className="flex items-center gap-2">
+                {isNotifLink && unreadCount > 0 && (
+                  <span className="rounded-full bg-[#FF7E18] px-2 py-0.5 text-[10px] font-bold text-white">
+                    {unreadCount}
+                  </span>
+                )}
+                {active && (
+                  <span className="h-2 w-2 rounded-full bg-[#FF7E18]" />
+                )}
+              </span>
             </Link>
           );
         })}
@@ -238,6 +407,20 @@ export function ProtectedPortalShell({
             </div>
 
             <div className="flex shrink-0 items-center gap-2 lg:hidden">
+              {notificationsPath && (
+                <Link
+                  href={notificationsPath}
+                  aria-label="Notifications"
+                  className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5EAF2] bg-white text-[#17243D] hover:bg-[#EAF0FA]"
+                >
+                  <Bell className="h-4 w-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FF7E18] px-1 text-[10px] font-bold text-white">
+                      {unreadCount}
+                    </span>
+                  )}
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={handleLogout}
@@ -248,7 +431,46 @@ export function ProtectedPortalShell({
             </div>
           </div>
 
-          <div className="hidden shrink-0 items-center gap-2 lg:flex">
+          <div className="hidden shrink-0 items-center gap-2.5 lg:flex">
+            {notificationsPath && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const portal = isManager ? "manager" : "kitchen";
+                    const next: NotificationSoundId = soundEnabled
+                      ? "mute"
+                      : "chime";
+                    saveNotificationSound(portal, next);
+                    if (next !== "mute") playNotificationSound(next);
+                  }}
+                  title={soundEnabled ? "Mute alert sound" : "Unmute alert sound"}
+                  aria-label={
+                    soundEnabled ? "Mute alert sound" : "Unmute alert sound"
+                  }
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E5EAF2] bg-white text-[#17243D] transition hover:bg-[#EAF0FA]"
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="h-4 w-4 text-[#001B56]" />
+                  ) : (
+                    <VolumeX className="h-4 w-4 text-[#667085]" />
+                  )}
+                </button>
+                <Link
+                  href={notificationsPath}
+                  aria-label="Notifications"
+                  className="relative inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E5EAF2] bg-white px-3 text-xs font-semibold text-[#17243D] transition hover:bg-[#EAF0FA]"
+                >
+                  <Bell className="h-4 w-4 text-[#001B56]" />
+                  <span>Alerts</span>
+                  {unreadCount > 0 && (
+                    <span className="rounded-full bg-[#FF7E18] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      {unreadCount}
+                    </span>
+                  )}
+                </Link>
+              </>
+            )}
             <span
               className={`rounded-full px-3 py-1 text-xs font-semibold ${
                 isSuperAdmin
@@ -281,6 +503,35 @@ export function ProtectedPortalShell({
           </span>
         </footer>
       </div>
+
+      {/* Live Order / Kitchen Toast Alert */}
+      {toast && (
+        <div className="fixed bottom-14 right-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#001B56]/20 bg-white p-4 shadow-xl">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#FF7E18]" />
+              <p className="text-sm font-bold text-[#17243D]">{toast.title}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="text-xs text-[#667085] hover:text-[#17243D]"
+            >
+              ×
+            </button>
+          </div>
+          <p className="mt-1 text-xs text-[#667085]">{toast.body}</p>
+          <div className="mt-2.5 flex justify-end">
+            <Link
+              href={toast.href}
+              onClick={() => setToast(null)}
+              className="rounded-lg bg-[#001B56] px-3 py-1 text-xs font-semibold text-white hover:bg-[#0B2D70]"
+            >
+              View →
+            </Link>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
