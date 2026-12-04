@@ -7,6 +7,8 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { MenuItemImagePicker } from "@/components/menu/MenuItemImagePicker";
+import { MenuSectionTabs } from "@/components/menu/MenuSectionTabs";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
@@ -17,6 +19,7 @@ const createItemSchema = z.object({
   description: z.string().optional(),
   basePrice: z.coerce.number().positive("Price must be greater than 0"),
   foodLabel: z.enum(["VEG", "NON_VEG", "EGG", "VEGAN", "JAIN"]),
+  imageUrl: z.string().optional(),
   prepTimeMinutes: z.coerce.number().int().positive().optional().or(z.literal("")),
 });
 
@@ -74,6 +77,7 @@ export default function NewMenuItemPage() {
           basePrice: parsed.basePrice,
           foodLabel: parsed.foodLabel,
           isVeg: parsed.foodLabel !== "NON_VEG" && parsed.foodLabel !== "EGG",
+          imageUrl: parsed.imageUrl?.trim() || undefined,
           prepTimeMinutes:
             typeof parsed.prepTimeMinutes === "number"
               ? parsed.prepTimeMinutes
@@ -96,6 +100,7 @@ export default function NewMenuItemPage() {
       loginPath="/manager/login"
       navLinks={MANAGER_NAV}
     >
+      <MenuSectionTabs />
       <div className="w-full rounded-lg border bg-white p-4 sm:p-6">
         {catsLoaded && categories.length === 0 && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-xs text-blue-800">
@@ -216,6 +221,11 @@ export default function NewMenuItemPage() {
               />
             </div>
           </div>
+
+          <MenuItemImagePicker
+            value={watch("imageUrl") ?? ""}
+            onChange={(val) => setValue("imageUrl", val)}
+          />
 
           <div className="flex items-center gap-3 pt-2">
             <button

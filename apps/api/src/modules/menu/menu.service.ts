@@ -197,7 +197,7 @@ export class MenuService {
           ? { prepTimeMinutes: dto.prepTimeMinutes }
           : {}),
         ...(dto.imageUrl !== undefined
-          ? { imageUrl: dto.imageUrl.trim() }
+          ? { imageUrl: dto.imageUrl.trim() || null }
           : {}),
         ...(dto.imageKey !== undefined
           ? { imageKey: dto.imageKey.trim() }

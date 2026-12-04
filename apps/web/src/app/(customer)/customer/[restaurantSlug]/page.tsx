@@ -53,6 +53,7 @@ interface MenuItem {
   basePrice: string;
   isVeg: boolean;
   foodLabel: string | null;
+  imageUrl: string | null;
   prepTimeMinutes: number | null;
   variants: MenuVariant[];
   addonGroups: MenuAddonGroup[];
@@ -544,26 +545,26 @@ function CustomerMenuContent() {
                 No available dishes match your filter.
               </div>
             ) : (
-              <div className="space-y-8">
+              <div className="space-y-5 sm:space-y-8">
                 {filteredCategories.map((cat) => (
                   <section key={cat.id}>
-                    <div className="mb-3 flex items-baseline justify-between">
+                    <div className="mb-2 flex items-baseline justify-between sm:mb-3">
                       <div>
-                        <h2 className="text-base font-bold tracking-tight text-neutral-900 sm:text-lg">
+                        <h2 className="text-sm font-bold tracking-tight text-neutral-900 sm:text-lg">
                           {cat.name}
                         </h2>
                         {cat.description && (
-                          <p className="text-xs text-neutral-500">
+                          <p className="text-[11px] text-neutral-500 sm:text-xs">
                             {cat.description}
                           </p>
                         )}
                       </div>
-                      <span className="text-xs font-medium text-neutral-500">
+                      <span className="text-[11px] font-medium text-neutral-500 sm:text-xs">
                         {cat.items.length} item{cat.items.length > 1 ? "s" : ""}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-3">
                       {cat.items.map((item) => {
                         const hasOptions =
                           item.variants.length > 0 ||
@@ -578,87 +579,103 @@ function CustomerMenuContent() {
                         return (
                           <div
                             key={item.id}
-                            className="flex h-full flex-col justify-between gap-4 rounded-2xl border bg-white p-4 shadow-xs transition hover:border-neutral-300"
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#E5EAF2] bg-white px-3 py-2.5 shadow-xs transition hover:border-neutral-300 hover:bg-neutral-50/70 sm:gap-3 sm:px-4 sm:py-3"
                           >
-                            <div>
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2">
+                            {/* Left: Image + Name / Est. Minutes / Other Details */}
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
+                              {item.imageUrl ? (
+                                <img
+                                  src={item.imageUrl}
+                                  alt={item.name}
+                                  loading="lazy"
+                                  className="h-12 w-12 shrink-0 rounded-lg border border-[#E5EAF2] object-cover sm:h-14 sm:w-14"
+                                />
+                              ) : (
+                                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#E5EAF2] bg-[#F4F6FA] text-[10px] font-semibold text-[#94A3B8] sm:h-14 sm:w-14">
+                                  {item.name.slice(0, 2).toUpperCase()}
+                                </div>
+                              )}
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
                                   <VegMark
                                     isVeg={item.isVeg}
                                     label={item.foodLabel}
                                   />
-                                  <span className="text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
-                                    {item.foodLabel ||
-                                      (item.isVeg ? "VEG" : "NON-VEG")}
-                                  </span>
+                                  <h3 className="truncate text-xs font-semibold text-neutral-900 sm:text-sm">
+                                    {item.name}
+                                  </h3>
                                 </div>
-                                {item.prepTimeMinutes && (
-                                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-medium text-neutral-600">
-                                    ~{item.prepTimeMinutes} mins
-                                  </span>
-                                )}
-                              </div>
 
-                              <h3 className="mt-2 text-base font-semibold text-neutral-900">
-                                {item.name}
-                              </h3>
-                              {item.description && (
-                                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-neutral-500">
-                                  {item.description}
-                                </p>
-                              )}
-                            </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-neutral-500 sm:text-[11px]">
+                                  {item.prepTimeMinutes && (
+                                    <span className="font-medium text-neutral-600">
+                                      ~{item.prepTimeMinutes} mins
+                                    </span>
+                                  )}
+                                  {hasOptions && (
+                                    <span className="text-[#001B56]">
+                                      Customizable
+                                      {itemCartQty > 0
+                                        ? ` · ${itemCartQty} in cart`
+                                        : ""}
+                                    </span>
+                                  )}
+                                </div>
 
-                            <div className="flex items-center justify-between border-t pt-3">
-                              <div>
-                                <p className="text-base font-bold tabular-nums text-neutral-900">
-                                  ₹{item.basePrice}
-                                </p>
-                                {hasOptions && (
-                                  <p className="text-[10px] font-medium text-neutral-500">
-                                    Customizable
-                                    {itemCartQty > 0
-                                      ? ` · ${itemCartQty} in cart`
-                                      : ""}
+                                {item.description && (
+                                  <p className="mt-0.5 line-clamp-1 text-[10px] text-neutral-500 sm:text-xs">
+                                    {item.description}
                                   </p>
                                 )}
                               </div>
+                            </div>
 
-                              {simpleLine ? (
-                                <div className="flex items-center gap-2 rounded-xl bg-neutral-900 px-2.5 py-1 text-xs font-bold text-white">
+                            {/* Right: Price | Add Button */}
+                            <div className="flex shrink-0 items-center">
+                              <div className="border-l border-[#E5EAF2] px-2.5 py-1 text-right sm:px-4">
+                                <p className="text-xs font-bold tabular-nums text-neutral-900 sm:text-sm">
+                                  ₹{item.basePrice}
+                                </p>
+                              </div>
+
+                              <div className="border-l border-[#E5EAF2] pl-2.5 sm:pl-4">
+                                {simpleLine ? (
+                                  <div className="flex items-center gap-1.5 rounded-lg bg-neutral-900 px-2 py-1 text-[11px] font-bold text-white sm:gap-2 sm:rounded-xl sm:px-2.5 sm:text-xs">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateSimpleItemQty(item.id, -1)
+                                      }
+                                      className="px-1"
+                                      aria-label="Decrease quantity"
+                                    >
+                                      −
+                                    </button>
+                                    <span className="min-w-3.5 text-center tabular-nums">
+                                      {simpleLine.quantity}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateSimpleItemQty(item.id, 1)
+                                      }
+                                      className="px-1"
+                                      aria-label="Increase quantity"
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                ) : (
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      updateSimpleItemQty(item.id, -1)
-                                    }
-                                    className="px-1.5 py-0.5"
-                                    aria-label="Decrease quantity"
+                                    onClick={() => openItemModal(item)}
+                                    className="rounded-lg border border-[#001B56] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#001B56] transition hover:bg-[#001B56] hover:text-white sm:rounded-xl sm:px-3.5 sm:py-1.5 sm:text-xs"
                                   >
-                                    −
+                                    + Add
                                   </button>
-                                  <span className="min-w-4 text-center tabular-nums">
-                                    {simpleLine.quantity}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateSimpleItemQty(item.id, 1)
-                                    }
-                                    className="px-1.5 py-0.5"
-                                    aria-label="Increase quantity"
-                                  >
-                                    +
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => openItemModal(item)}
-                                  className="rounded-xl border border-[#001B56] bg-white px-4 py-1.5 text-xs font-semibold text-[#001B56] transition hover:bg-[#001B56] hover:text-white"
-                                >
-                                  + Add
-                                </button>
-                              )}
+                                )}
+                              </div>
                             </div>
                           </div>
                         );

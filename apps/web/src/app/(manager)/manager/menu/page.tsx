@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { MenuSectionTabs } from "@/components/menu/MenuSectionTabs";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
@@ -19,8 +19,27 @@ interface PreviewItem {
   basePrice: string;
   isVeg: boolean;
   foodLabel: string | null;
+  imageUrl: string | null;
   prepTimeMinutes: number | null;
   variants: PreviewVariant[];
+}
+
+function VegMark({ isVeg, label }: { isVeg: boolean; label?: string | null }) {
+  const isNonVeg = label === "NON_VEG" || label === "EGG" || !isVeg;
+  return (
+    <span
+      className={`inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] border ${
+        isNonVeg ? "border-red-600" : "border-emerald-600"
+      }`}
+      title={label ?? (isVeg ? "VEG" : "NON_VEG")}
+    >
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${
+          isNonVeg ? "bg-red-600" : "bg-emerald-600"
+        }`}
+      />
+    </span>
+  );
 }
 
 interface PreviewCategory {
@@ -73,26 +92,7 @@ export default function ManagerMenuOverviewPage() {
       loginPath="/manager/login"
       navLinks={MANAGER_NAV}
     >
-      <div className="mb-6 flex flex-wrap gap-3">
-        <Link
-          href="/manager/menu/categories"
-          className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
-        >
-          Manage Categories
-        </Link>
-        <Link
-          href="/manager/menu/items"
-          className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
-        >
-          Manage Menu Items
-        </Link>
-        <Link
-          href="/manager/menu/items/new"
-          className="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
-        >
-          + Add Menu Item
-        </Link>
-      </div>
+      <MenuSectionTabs />
 
       <section className="rounded-lg border bg-white p-6">
         <div className="mb-4 flex items-center justify-between border-b pb-3">
@@ -137,37 +137,62 @@ export default function ManagerMenuOverviewPage() {
                     No available items in this category.
                   </p>
                 ) : (
-                  <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-3">
                     {cat.items.map((item) => (
                       <div
                         key={item.id}
-                        className="rounded-lg border border-neutral-200 p-4"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#E5EAF2] bg-white px-3 py-2.5 shadow-xs sm:gap-3 sm:px-4 sm:py-3"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="font-medium text-neutral-900">
-                              {item.name}
-                            </p>
+                        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
+                          {item.imageUrl ? (
+                            <img
+                              src={item.imageUrl}
+                              alt={item.name}
+                              loading="lazy"
+                              className="h-12 w-12 shrink-0 rounded-lg border border-[#E5EAF2] object-cover sm:h-14 sm:w-14"
+                            />
+                          ) : (
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#E5EAF2] bg-[#F4F6FA] text-[10px] font-semibold text-[#94A3B8] sm:h-14 sm:w-14">
+                              {item.name.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <VegMark
+                                isVeg={item.isVeg}
+                                label={item.foodLabel}
+                              />
+                              <p className="truncate text-xs font-semibold text-neutral-900 sm:text-sm">
+                                {item.name}
+                              </p>
+                            </div>
+
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-neutral-500 sm:text-[11px]">
+                              {item.prepTimeMinutes && (
+                                <span className="font-medium text-neutral-600">
+                                  ~{item.prepTimeMinutes} mins
+                                </span>
+                              )}
+                              {item.variants.length > 0 && (
+                                <span className="text-[#001B56]">
+                                  {item.variants.length} variants
+                                </span>
+                              )}
+                            </div>
+
                             {item.description && (
-                              <p className="mt-0.5 text-xs text-neutral-600">
+                              <p className="mt-0.5 line-clamp-1 text-[10px] text-neutral-500 sm:text-xs">
                                 {item.description}
                               </p>
                             )}
                           </div>
-                          <span className="text-sm font-semibold text-neutral-900">
+                        </div>
+
+                        <div className="shrink-0 border-l border-[#E5EAF2] pl-3 text-right sm:pl-4">
+                          <span className="text-xs font-bold tabular-nums text-neutral-900 sm:text-sm">
                             ₹{item.basePrice}
                           </span>
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-2 text-xs text-neutral-500">
-                          <span className="rounded bg-neutral-100 px-2 py-0.5">
-                            {item.foodLabel || (item.isVeg ? "VEG" : "NON_VEG")}
-                          </span>
-                          {item.prepTimeMinutes && (
-                            <span>~{item.prepTimeMinutes} mins</span>
-                          )}
-                          {item.variants.length > 0 && (
-                            <span>{item.variants.length} variants</span>
-                          )}
                         </div>
                       </div>
                     ))}

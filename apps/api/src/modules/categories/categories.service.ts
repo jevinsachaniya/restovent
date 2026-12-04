@@ -22,6 +22,11 @@ export class CategoriesService {
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       include: {
         branch: { select: { id: true, name: true, code: true } },
+        items: {
+          where: { deletedAt: null, imageUrl: { not: null } },
+          select: { id: true, name: true, imageUrl: true },
+          take: 3,
+        },
         _count: {
           select: {
             items: { where: { deletedAt: null } },

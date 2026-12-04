@@ -1,10 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ImageIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { MenuSectionTabs } from "@/components/menu/MenuSectionTabs";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
 
@@ -21,6 +23,7 @@ interface CategoryRow {
   description: string | null;
   sortOrder: number;
   isActive: boolean;
+  items?: { id: string; name: string; imageUrl: string | null }[];
   _count: { items: number };
 }
 
@@ -142,6 +145,7 @@ export default function ManagerMenuCategoriesPage() {
       loginPath="/manager/login"
       navLinks={MANAGER_NAV}
     >
+      <MenuSectionTabs />
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="rounded-lg border bg-white p-6">
           <h2 className="text-lg font-semibold text-neutral-900">
@@ -233,14 +237,38 @@ export default function ManagerMenuCategoriesPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <p className="font-medium text-neutral-900">
-                          {cat.name}
-                        </p>
-                        {cat.description && (
-                          <p className="text-xs text-neutral-500">
-                            {cat.description}
-                          </p>
-                        )}
+                        <div className="flex items-center gap-3">
+                          {cat.items && cat.items.length > 0 ? (
+                            <div className="flex shrink-0 -space-x-2">
+                              {cat.items.map((it) =>
+                                it.imageUrl ? (
+                                  <img
+                                    key={it.id}
+                                    src={it.imageUrl}
+                                    alt={it.name}
+                                    title={it.name}
+                                    loading="lazy"
+                                    className="h-9 w-9 rounded-lg border-2 border-white object-cover shadow-xs"
+                                  />
+                                ) : null,
+                              )}
+                            </div>
+                          ) : (
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-dashed border-neutral-200 bg-neutral-50 text-neutral-400">
+                              <ImageIcon className="h-4 w-4" />
+                            </div>
+                          )}
+                          <div>
+                            <p className="font-medium text-neutral-900">
+                              {cat.name}
+                            </p>
+                            {cat.description && (
+                              <p className="text-xs text-neutral-500">
+                                {cat.description}
+                              </p>
+                            )}
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-neutral-600">
                         {cat._count.items}

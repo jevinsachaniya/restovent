@@ -1,8 +1,10 @@
 "use client";
 
+import { ImageIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { MenuSectionTabs } from "@/components/menu/MenuSectionTabs";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
@@ -18,6 +20,7 @@ interface MenuItemRow {
   basePrice: string;
   isVeg: boolean;
   foodLabel: string | null;
+  imageUrl: string | null;
   isAvailable: boolean;
   isActive: boolean;
   category: { id: string; name: string };
@@ -105,6 +108,7 @@ export default function ManagerMenuItemsPage() {
       loginPath="/manager/login"
       navLinks={MANAGER_NAV}
     >
+      <MenuSectionTabs />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           <input
@@ -157,20 +161,34 @@ export default function ManagerMenuItemsPage() {
                 key={item.id}
                 className="rounded-xl border bg-white p-4 shadow-xs"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <Link
-                      href={`/manager/menu/items/${item.id}`}
-                      className="font-semibold text-neutral-900 hover:underline"
-                    >
-                      {item.name}
-                    </Link>
-                    <p className="mt-0.5 text-xs text-neutral-500">
-                      {item.category.name} ·{" "}
-                      {item.foodLabel || (item.isVeg ? "VEG" : "NON_VEG")} ·{" "}
-                      {item.variants.length} variants ·{" "}
-                      {item.addonGroups.length} add-ons
-                    </p>
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    {item.imageUrl ? (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        loading="lazy"
+                        className="h-12 w-12 shrink-0 rounded-lg border border-neutral-200 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-dashed border-neutral-200 bg-neutral-50 text-neutral-400">
+                        <ImageIcon className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <Link
+                        href={`/manager/menu/items/${item.id}`}
+                        className="font-semibold text-neutral-900 hover:underline"
+                      >
+                        {item.name}
+                      </Link>
+                      <p className="mt-0.5 text-xs text-neutral-500">
+                        {item.category.name} ·{" "}
+                        {item.foodLabel || (item.isVeg ? "VEG" : "NON_VEG")} ·{" "}
+                        {item.variants.length} variants ·{" "}
+                        {item.addonGroups.length} add-ons
+                      </p>
+                    </div>
                   </div>
                   <span className="shrink-0 font-bold tabular-nums text-neutral-900">
                     ₹{item.basePrice}
@@ -227,17 +245,33 @@ export default function ManagerMenuItemsPage() {
                 {items.map((item) => (
                   <tr key={item.id} className="hover:bg-neutral-50">
                     <td className="px-4 py-3">
-                      <Link
-                        href={`/manager/menu/items/${item.id}`}
-                        className="font-medium text-neutral-900 hover:underline"
-                      >
-                        {item.name}
-                      </Link>
-                      <p className="text-xs text-neutral-500">
-                        {item.foodLabel || (item.isVeg ? "VEG" : "NON_VEG")} ·{" "}
-                        {item.variants.length} variants ·{" "}
-                        {item.addonGroups.length} add-on groups
-                      </p>
+                      <div className="flex items-center gap-3">
+                        {item.imageUrl ? (
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            loading="lazy"
+                            className="h-11 w-11 shrink-0 rounded-lg border border-neutral-200 object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-dashed border-neutral-200 bg-neutral-50 text-neutral-400">
+                            <ImageIcon className="h-4 w-4" />
+                          </div>
+                        )}
+                        <div>
+                          <Link
+                            href={`/manager/menu/items/${item.id}`}
+                            className="font-medium text-neutral-900 hover:underline"
+                          >
+                            {item.name}
+                          </Link>
+                          <p className="text-xs text-neutral-500">
+                            {item.foodLabel || (item.isVeg ? "VEG" : "NON_VEG")}{" "}
+                            · {item.variants.length} variants ·{" "}
+                            {item.addonGroups.length} add-on groups
+                          </p>
+                        </div>
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-neutral-600">
                       {item.category.name}

@@ -7,6 +7,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
+import { MenuItemImagePicker } from "@/components/menu/MenuItemImagePicker";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
@@ -16,6 +17,7 @@ const editItemSchema = z.object({
   description: z.string().optional(),
   basePrice: z.coerce.number().positive(),
   foodLabel: z.enum(["VEG", "NON_VEG", "EGG", "VEGAN", "JAIN"]),
+  imageUrl: z.string().optional(),
   isAvailable: z.boolean(),
 });
 
@@ -51,6 +53,7 @@ interface ItemDetail {
   description: string | null;
   basePrice: string;
   foodLabel: "VEG" | "NON_VEG" | "EGG" | "VEGAN" | "JAIN" | null;
+  imageUrl: string | null;
   isAvailable: boolean;
   variants: VariantRow[];
   addonGroups: AddonGroupRow[];
@@ -94,6 +97,7 @@ function MenuItemDetailContent() {
         description: data.description ?? "",
         basePrice: Number(data.basePrice),
         foodLabel: data.foodLabel ?? "VEG",
+        imageUrl: data.imageUrl ?? "",
         isAvailable: data.isAvailable,
       });
     } catch (err) {
@@ -114,7 +118,10 @@ function MenuItemDetailContent() {
     try {
       await apiFetch(`/manager/menu/items/${params.id}`, {
         method: "PATCH",
-        body: JSON.stringify(parsed),
+        body: JSON.stringify({
+          ...parsed,
+          imageUrl: parsed.imageUrl ?? "",
+        }),
       });
       setMessage("Item updated.");
       await load();
@@ -256,6 +263,10 @@ function MenuItemDetailContent() {
                   className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                 />
               </div>
+              <MenuItemImagePicker
+                value={watch("imageUrl") ?? ""}
+                onChange={(val) => setValue("imageUrl", val)}
+              />
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-neutral-600">

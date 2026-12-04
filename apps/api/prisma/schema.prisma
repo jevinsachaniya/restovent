@@ -357,7 +357,7 @@ model MenuItem {
   name            String    @db.VarChar(150)
   description     String?   @db.Text
   basePrice       Decimal   @db.Decimal(10, 2)
-  imageUrl        String?   @db.VarChar(500)
+  imageUrl        String?   @db.MediumText
   imageKey        String?   @db.VarChar(300)
   isVeg           Boolean   @default(true)
   foodLabel       String?   @db.VarChar(30)
