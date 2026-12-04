@@ -3,7 +3,7 @@ services:
     name: restovent-api
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run prisma:generate && npm run build:api
+    buildCommand: npm ci --include=dev && npm run prisma:generate && npm run build:api
     startCommand: npm run prisma:deploy && npm run start:api
     healthCheckPath: /api/health
     envVars:
@@ -28,7 +28,7 @@ services:
     name: restovent-web
     runtime: node
     plan: free
-    buildCommand: npm ci && npm run build:web
+    buildCommand: npm ci --include=dev && npm run build:web
     startCommand: npm run start:web
     envVars:
       - key: NODE_ENV
