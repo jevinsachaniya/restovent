@@ -12,7 +12,7 @@ services:
       - key: COOKIE_SAME_SITE
         value: none
       - key: ENABLE_TEMP_TEST_PAYMENT
-        value: "false"
+        value: "true"
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET

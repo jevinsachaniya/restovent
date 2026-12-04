@@ -38,6 +38,9 @@ interface LiveToast {
 const SOCKET_URL =
   process.env.NEXT_PUBLIC_SOCKET_URL ?? "http://localhost:4000";
 
+const SESSION_CACHE_TTL_MS = 2 * 60 * 1000;
+const sessionCache = new Map<string, { user: AuthUser; verifiedAt: number }>();
+
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
   if (parts.length === 0) return "U";
@@ -55,9 +58,14 @@ export function ProtectedPortalShell({
 }: ProtectedPortalShellProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cachedEntry = sessionCache.get(requiredRole);
+  const [user, setUser] = useState<AuthUser | null>(
+    cachedEntry ? cachedEntry.user : null,
+  );
+  const [loading, setLoading] = useState(!cachedEntry);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [soundId, setSoundId] = useState<NotificationSoundId>("chime");
   const [toast, setToast] = useState<LiveToast | null>(null);
@@ -114,18 +122,35 @@ export function ProtectedPortalShell({
 
   useEffect(() => {
     let active = true;
+    const cached = sessionCache.get(requiredRole);
+    const isFresh =
+      cached && Date.now() - cached.verifiedAt < SESSION_CACHE_TTL_MS;
+
+    if (cached) {
+      setUser(cached.user);
+      setLoading(false);
+      if (isFresh) {
+        return () => {
+          active = false;
+        };
+      }
+    }
+
     apiFetch<{ user: AuthUser }>("/auth/me")
       .then(({ user: current }) => {
         if (!active) return;
         if (!current.roles.includes(requiredRole)) {
+          sessionCache.delete(requiredRole);
           router.replace(loginPath);
           return;
         }
+        sessionCache.set(requiredRole, { user: current, verifiedAt: Date.now() });
         setUser(current);
         setLoading(false);
       })
       .catch(() => {
         if (active) {
+          sessionCache.delete(requiredRole);
           router.replace(loginPath);
         }
       });
@@ -214,7 +239,7 @@ export function ProtectedPortalShell({
 
     const pollTimer = setInterval(() => {
       void refreshUnreadCount(true);
-    }, 5000);
+    }, 15000);
 
     return () => {
       clearInterval(pollTimer);
@@ -227,11 +252,15 @@ export function ProtectedPortalShell({
   }, [pathname]);
 
   async function handleLogout() {
+    setLoggingOut(true);
+    sessionCache.delete(requiredRole);
     try {
       await apiFetch("/auth/logout", { method: "POST" }, false);
     } catch {
       // Redirect to login even if API is unreachable
     } finally {
+      setLoggingOut(false);
+      setLogoutConfirmOpen(false);
       router.replace(loginPath);
     }
   }
@@ -336,7 +365,7 @@ export function ProtectedPortalShell({
         </div>
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => setLogoutConfirmOpen(true)}
           className="w-full rounded-xl border border-[#EAF0FA]/25 bg-[#001B56] px-3 py-2 text-xs font-semibold text-[#EAF0FA] transition hover:bg-[#0B2D70] hover:text-white"
         >
           Logout
@@ -423,7 +452,7 @@ export function ProtectedPortalShell({
               )}
               <button
                 type="button"
-                onClick={handleLogout}
+                onClick={() => setLogoutConfirmOpen(true)}
                 className="rounded-xl border border-[#E5EAF2] bg-white px-3 py-1.5 text-xs font-semibold text-[#17243D] hover:bg-[#EAF0FA]"
               >
                 Logout
@@ -499,10 +528,50 @@ export function ProtectedPortalShell({
             Powering Smarter Restaurants
           </p>
           <span className="shrink-0 rounded-full bg-[#EAF0FA] px-2.5 py-0.5 text-[11px] font-semibold text-[#001B56]">
-            v0.1.0
+            v0.1.1
           </span>
         </footer>
       </div>
+
+      {/* Logout Confirmation Modal */}
+      {logoutConfirmOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#001B56]/45 p-4 backdrop-blur-[1px]"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-[#E5EAF2] bg-white p-6 shadow-xl">
+            <h2
+              id="logout-dialog-title"
+              className="text-base font-bold text-[#17243D]"
+            >
+              Confirm Logout
+            </h2>
+            <p className="mt-1.5 text-sm text-[#667085]">
+              Are you sure you want to log out of your Restovent session?
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="rounded-xl border border-[#E5EAF2] bg-white px-4 py-2 text-xs font-semibold text-[#17243D] transition hover:bg-[#EAF0FA] disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={loggingOut}
+                onClick={handleLogout}
+                className="rounded-xl bg-[#001B56] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B2D70] disabled:opacity-60"
+              >
+                {loggingOut ? "Logging out..." : "Yes, Logout"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Live Order / Kitchen Toast Alert */}
       {toast && (

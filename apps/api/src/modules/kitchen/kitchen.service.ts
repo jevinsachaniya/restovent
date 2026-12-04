@@ -152,7 +152,7 @@ export class KitchenService {
       branchId,
     );
 
-    await this.notifications.createNotification({
+    void this.notifications.createNotification({
       restaurantId,
       type: 'ORDER_PREPARING',
       title: `Preparing · Table ${updated.table.tableNumber}`,
@@ -313,7 +313,7 @@ export class KitchenService {
       branchId,
     );
 
-    await this.notifications.createNotification({
+    void this.notifications.createNotification({
       restaurantId,
       type: 'ORDER_READY_TO_SERVE',
       title: `Ready to Serve · Table ${updated.table.tableNumber}`,

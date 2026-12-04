@@ -230,7 +230,7 @@ export class OrdersService {
       createdAt: createdOrder.createdAt,
     });
 
-    await this.notifications.createNotification({
+    void this.notifications.createNotification({
       restaurantId: session.restaurantId,
       type: 'ORDER_NEW',
       title: `New Order · Table ${createdOrder.table.tableNumber}`,
@@ -391,7 +391,7 @@ export class OrdersService {
       status: updated.status,
     });
 
-    await Promise.all([
+    void Promise.all([
       this.notifications.createNotification({
         restaurantId,
         type: 'KITCHEN_ORDER_ACCEPTED',
