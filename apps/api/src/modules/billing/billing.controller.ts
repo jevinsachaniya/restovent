@@ -120,6 +120,19 @@ export class BillingController {
     );
   }
 
+  @Get('payments')
+  listPayments(
+    @Req()
+    req: Request & {
+      tenantContext?: { restaurantId: string; branchId: string | null };
+    },
+  ) {
+    return this.billingService.listPayments(
+      req.tenantContext!.restaurantId,
+      req.tenantContext?.branchId ?? null,
+    );
+  }
+
   @Get('bills')
   listBills(
     @Req()

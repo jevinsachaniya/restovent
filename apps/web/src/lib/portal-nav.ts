@@ -16,6 +16,7 @@ export const MANAGER_NAV = [
   { label: "Orders", href: "/manager/orders" },
   { label: "Notifications", href: "/manager/notifications" },
   { label: "Billing", href: "/manager/billing" },
+  { label: "Payment Config", href: "/manager/payment-config" },
   { label: "Subscription", href: "/manager/subscription" },
 ];
 

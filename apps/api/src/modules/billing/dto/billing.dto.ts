@@ -82,6 +82,18 @@ export class UpdateBillingSettingsDto {
   @Min(0)
   @Max(100)
   maxDiscountPercent?: number;
+
+  @IsOptional()
+  @IsString()
+  upiId?: string;
+
+  @IsOptional()
+  @IsString()
+  upiPayeeName?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  enableOnlineQrPayment?: boolean;
 }
 
 export class GenerateBillDto {

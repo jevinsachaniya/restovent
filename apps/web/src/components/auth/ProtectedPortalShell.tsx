@@ -528,7 +528,7 @@ export function ProtectedPortalShell({
             Powering Smarter Restaurants
           </p>
           <span className="shrink-0 rounded-full bg-[#EAF0FA] px-2.5 py-0.5 text-[11px] font-semibold text-[#001B56]">
-            v0.1.1
+            v0.1.2
           </span>
         </footer>
       </div>

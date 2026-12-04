@@ -31,6 +31,9 @@ import {
 export interface BillingSettings {
   discountAllowed: boolean;
   maxDiscountPercent: number;
+  upiId: string | null;
+  upiPayeeName: string | null;
+  enableOnlineQrPayment: boolean;
 }
 
 const ELIGIBLE_BILL_ORDER_STATUSES: OrderStatus[] = [
@@ -212,6 +215,12 @@ export class BillingService {
         typeof billing.maxDiscountPercent === 'number'
           ? billing.maxDiscountPercent
           : 100,
+      upiId: typeof billing.upiId === 'string' && billing.upiId.trim() ? billing.upiId.trim() : null,
+      upiPayeeName:
+        typeof billing.upiPayeeName === 'string' && billing.upiPayeeName.trim()
+          ? billing.upiPayeeName.trim()
+          : null,
+      enableOnlineQrPayment: billing.enableOnlineQrPayment ?? true,
     };
   }
 
@@ -231,11 +240,24 @@ export class BillingService {
     const currentBilling =
       (currentSettings.billing as Partial<BillingSettings> | undefined) ?? {};
 
+    const nextUpiId =
+      dto.upiId !== undefined
+        ? dto.upiId.trim() || null
+        : currentBilling.upiId ?? null;
+    const nextPayeeName =
+      dto.upiPayeeName !== undefined
+        ? dto.upiPayeeName.trim() || null
+        : currentBilling.upiPayeeName ?? null;
+
     const nextBilling: BillingSettings = {
       discountAllowed:
         dto.discountAllowed ?? currentBilling.discountAllowed ?? true,
       maxDiscountPercent:
         dto.maxDiscountPercent ?? currentBilling.maxDiscountPercent ?? 100,
+      upiId: nextUpiId,
+      upiPayeeName: nextPayeeName,
+      enableOnlineQrPayment:
+        dto.enableOnlineQrPayment ?? currentBilling.enableOnlineQrPayment ?? true,
     };
 
     await this.prisma.restaurant.update({
@@ -299,6 +321,69 @@ export class BillingService {
         },
       },
     });
+  }
+
+  async listPayments(restaurantId: string, branchId: string | null) {
+    const payments = await this.prisma.billPayment.findMany({
+      where: {
+        restaurantId,
+        ...(branchId ? { branchId } : {}),
+      },
+      orderBy: { paidAt: 'desc' },
+      take: 100,
+      include: {
+        bill: {
+          select: {
+            id: true,
+            billNumber: true,
+            grandTotal: true,
+            tableSession: {
+              select: {
+                table: {
+                  select: { tableNumber: true, name: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const staffIds = Array.from(
+      new Set(
+        payments
+          .map((p) => p.recordedById)
+          .filter((id) => id && id !== 'CUSTOMER_TEST_PAY'),
+      ),
+    );
+
+    const staffUsers =
+      staffIds.length > 0
+        ? await this.prisma.user.findMany({
+            where: { id: { in: staffIds } },
+            select: { id: true, fullName: true },
+          })
+        : [];
+    const staffNameMap = new Map(staffUsers.map((u) => [u.id, u.fullName]));
+
+    return payments.map((p) => ({
+      id: p.id,
+      billId: p.bill.id,
+      billNumber: p.bill.billNumber,
+      tableNumber: p.bill.tableSession.table.tableNumber,
+      tableName: p.bill.tableSession.table.name,
+      amount: p.amount.toString(),
+      billGrandTotal: p.bill.grandTotal.toString(),
+      method: p.method,
+      status: p.status,
+      transactionId: p.referenceNote || p.idempotencyKey,
+      referenceNote: p.referenceNote,
+      paidBy:
+        p.recordedById === 'CUSTOMER_TEST_PAY'
+          ? 'Customer (Online QR)'
+          : (staffNameMap.get(p.recordedById) ?? 'Restaurant Staff'),
+      paidAt: p.paidAt.toISOString(),
+    }));
   }
 
   async listBills(restaurantId: string, branchId: string | null) {
@@ -946,6 +1031,7 @@ export class BillingService {
           address: true,
           city: true,
           state: true,
+          settings: true,
         },
       }),
       this.prisma.restaurantUser.findFirst({
@@ -973,6 +1059,10 @@ export class BillingService {
       restaurant?.state,
     ].filter(Boolean);
 
+    const rawSettings = (restaurant?.settings as Record<string, unknown> | null) ?? {};
+    const billingSettings =
+      (rawSettings.billing as Partial<BillingSettings> | undefined) ?? {};
+
     return {
       restaurantName: restaurant?.name ?? 'RESTOVENT Restaurant',
       ownerName: managerUser?.user.fullName ?? null,
@@ -980,6 +1070,15 @@ export class BillingService {
       email: restaurant?.email ?? null,
       address: addressParts.length > 0 ? addressParts.join(', ') : null,
       tableNumber: tableNumber ?? null,
+      upiId:
+        typeof billingSettings.upiId === 'string' && billingSettings.upiId.trim()
+          ? billingSettings.upiId.trim()
+          : null,
+      upiPayeeName:
+        typeof billingSettings.upiPayeeName === 'string' &&
+        billingSettings.upiPayeeName.trim()
+          ? billingSettings.upiPayeeName.trim()
+          : null,
     };
   }
 

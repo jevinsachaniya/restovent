@@ -1,8 +1,9 @@
 "use client";
 
-import { Download, Printer } from "lucide-react";
+import { Download, Printer, QrCode } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import QRCode from "qrcode";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { RestoventLogo } from "@/components/brand/RestoventLogo";
 import { ThemeToggle } from "@/components/theme/ThemeProvider";
@@ -30,6 +31,8 @@ interface CustomerBillResponse {
       email: string | null;
       address: string | null;
       tableNumber: string | null;
+      upiId?: string | null;
+      upiPayeeName?: string | null;
     };
     taxBreakdown: {
       name: string;
@@ -48,23 +51,6 @@ interface CustomerBillResponse {
   };
 }
 
-type OnlineMethod = "UPI" | "NET_BANKING" | "CARD" | "OTHER";
-
-const ONLINE_PAYMENT_OPTIONS: {
-  id: OnlineMethod;
-  label: string;
-  subtitle: string;
-}[] = [
-  { id: "UPI", label: "UPI", subtitle: "GPay, PhonePe, Paytm, BHIM" },
-  {
-    id: "NET_BANKING",
-    label: "Net Banking",
-    subtitle: "HDFC, ICICI, SBI, Axis & more",
-  },
-  { id: "CARD", label: "Card", subtitle: "Credit / Debit Card" },
-  { id: "OTHER", label: "Other Online", subtitle: "Wallets & other modes" },
-];
-
 function CustomerBillContent() {
   const params = useParams<{ restaurantSlug: string }>();
   const [data, setData] = useState<CustomerBillResponse | null>(null);
@@ -73,9 +59,10 @@ function CustomerBillContent() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Temporary Test Online Payment UI state
+  // Temporary Test Online Payment UI state (QR Code only)
   const [payModalOpen, setPayModalOpen] = useState(false);
-  const [selectedMethod, setSelectedMethod] = useState<OnlineMethod>("UPI");
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [generatingQr, setGeneratingQr] = useState(false);
   const [referenceNote, setReferenceNote] = useState("");
   const [paying, setPaying] = useState(false);
   const [paySuccess, setPaySuccess] = useState<string | null>(null);
@@ -133,6 +120,34 @@ function CustomerBillContent() {
     }
   }
 
+  async function handleGenerateQr() {
+    if (!data) return;
+    setGeneratingQr(true);
+    setError(null);
+    try {
+      const payeeName =
+        data.bill.restaurantDetails?.upiPayeeName?.trim() ||
+        data.bill.restaurantDetails?.restaurantName ||
+        "RESTOVENT";
+      const upiId =
+        data.bill.restaurantDetails?.upiId?.trim() || "restovent@upi";
+      const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&am=${outstanding.toFixed(2)}&cu=INR&tn=${encodeURIComponent(data.bill.billNumber)}`;
+      const url = await QRCode.toDataURL(upiUri, {
+        width: 240,
+        margin: 2,
+        color: {
+          dark: "#001B56",
+          light: "#FFFFFF",
+        },
+      });
+      setQrDataUrl(url);
+    } catch {
+      setError("Unable to generate QR code right now");
+    } finally {
+      setGeneratingQr(false);
+    }
+  }
+
   async function handleTestOnlinePayment() {
     if (!data) return;
     setPaying(true);
@@ -149,7 +164,7 @@ function CustomerBillContent() {
           method: "POST",
           body: JSON.stringify({
             idempotencyKey,
-            method: selectedMethod,
+            method: "UPI",
             referenceNote: referenceNote.trim() || undefined,
           }),
         },
@@ -157,9 +172,10 @@ function CustomerBillContent() {
       );
       setData(res);
       setPayModalOpen(false);
+      setQrDataUrl(null);
       setReferenceNote("");
       setPaySuccess(
-        `Payment completed via ${selectedMethod} (Temporary Test Mode). Manager portal is updated.`,
+        "Payment completed via QR Code (Temporary Test Mode). Manager portal is updated.",
       );
     } catch (err) {
       setError(
@@ -371,10 +387,13 @@ function CustomerBillContent() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setPayModalOpen(true)}
+                    onClick={() => {
+                      setQrDataUrl(null);
+                      setPayModalOpen(true);
+                    }}
                     className="shrink-0 rounded-xl bg-neutral-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800"
                   >
-                    Pay Online · ₹{outstanding.toFixed(2)}
+                    Pay Now · ₹{outstanding.toFixed(2)}
                   </button>
                 </div>
               </div>
@@ -453,64 +472,99 @@ function CustomerBillContent() {
               </div>
               <button
                 type="button"
-                onClick={() => setPayModalOpen(false)}
+                onClick={() => {
+                  setPayModalOpen(false);
+                  setQrDataUrl(null);
+                }}
                 className="rounded-lg border px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-100"
               >
                 Close
               </button>
             </div>
 
-            <div className="mt-4 space-y-2.5">
-              {ONLINE_PAYMENT_OPTIONS.map((opt) => (
-                <label
-                  key={opt.id}
-                  className={`flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-3 text-sm transition ${
-                    selectedMethod === opt.id
-                      ? "border-neutral-900 bg-neutral-50"
-                      : "hover:bg-neutral-50"
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="radio"
-                      name="onlineMethod"
-                      checked={selectedMethod === opt.id}
-                      onChange={() => setSelectedMethod(opt.id)}
-                    />
-                    <div>
-                      <p className="font-semibold text-neutral-900">
-                        {opt.label}
-                      </p>
-                      <p className="text-xs text-neutral-500">{opt.subtitle}</p>
-                    </div>
-                  </div>
-                </label>
-              ))}
-            </div>
-
+            {/* Single Online Payment Option: QR Code */}
             <div className="mt-4">
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                Reference / UPI ID (Optional)
-              </label>
-              <input
-                type="text"
-                value={referenceNote}
-                onChange={(e) => setReferenceNote(e.target.value)}
-                placeholder="e.g. customer@upi or TXN12345"
-                className="w-full rounded-xl border px-3.5 py-2 text-sm"
-              />
+              <div className="flex items-center justify-between rounded-xl border border-[#001B56] bg-[#F4F6FA] px-3.5 py-3 text-sm">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#001B56] text-white">
+                    <QrCode className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-[#17243D]">QR Code</p>
+                    <p className="text-xs text-[#667085]">
+                      Scan &amp; Pay via UPI QR Code
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full bg-[#001B56] px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                  Selected
+                </span>
+              </div>
             </div>
 
-            <button
-              type="button"
-              disabled={paying}
-              onClick={handleTestOnlinePayment}
-              className="mt-5 w-full rounded-xl bg-neutral-900 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60"
-            >
-              {paying
-                ? "Processing Payment..."
-                : `Confirm & Pay ₹${outstanding.toFixed(2)}`}
-            </button>
+            {!qrDataUrl ? (
+              <div className="mt-4">
+                <button
+                  type="button"
+                  disabled={generatingQr}
+                  onClick={handleGenerateQr}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#001B56] py-3 text-sm font-semibold text-white transition hover:bg-[#0B2D70] disabled:opacity-60"
+                >
+                  <QrCode className="h-4 w-4" />
+                  {generatingQr ? "Generating QR..." : "Generate QR"}
+                </button>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <div className="flex flex-col items-center rounded-2xl border border-[#E5EAF2] bg-[#F4F6FA] p-4">
+                  <p className="mb-2.5 text-center text-xs font-semibold text-[#001B56]">
+                    Scan &amp; Pay with any UPI app
+                  </p>
+                  <img
+                    src={qrDataUrl}
+                    alt={`UPI QR Code for ${data.bill.billNumber}`}
+                    className="h-44 w-44 rounded-xl border border-[#E5EAF2] bg-white p-2 shadow-xs"
+                  />
+                  <p className="mt-2 text-xs font-semibold text-[#17243D]">
+                    Amount: ₹{outstanding.toFixed(2)}
+                  </p>
+                  <p className="text-[11px] text-[#667085]">
+                    UPI ID:{" "}
+                    <span className="font-mono font-semibold text-[#17243D]">
+                      {data.bill.restaurantDetails?.upiId?.trim() ||
+                        "restovent@upi"}
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-[#667085]">
+                    Bill {data.bill.billNumber}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                    Reference / UPI ID (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={referenceNote}
+                    onChange={(e) => setReferenceNote(e.target.value)}
+                    placeholder="e.g. customer@upi or TXN12345"
+                    className="w-full rounded-xl border px-3.5 py-2 text-sm"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  disabled={paying}
+                  onClick={handleTestOnlinePayment}
+                  className="w-full rounded-xl bg-neutral-900 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60"
+                >
+                  {paying
+                    ? "Processing Payment..."
+                    : `Confirm & Pay ₹${outstanding.toFixed(2)}`}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
