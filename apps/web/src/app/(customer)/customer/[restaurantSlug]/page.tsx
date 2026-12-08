@@ -570,7 +570,7 @@ function CustomerMenuContent() {
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
                     Table {session.tableNumber}
-                    {session.groupCode ? ` Â· ${session.groupCode}` : ""}
+                    {session.groupCode ? ` · ${session.groupCode}` : ""}
                     {session.guestCount ? ` (${session.guestCount})` : ""}
                   </span>
                 )}
@@ -578,7 +578,7 @@ function CustomerMenuContent() {
               {session && (
                 <p className="truncate text-xs text-neutral-500">
                   {session.branchName}
-                  {session.tableName ? ` Â· ${session.tableName}` : ""}
+                  {session.tableName ? ` · ${session.tableName}` : ""}
                 </p>
               )}
             </div>
@@ -623,7 +623,7 @@ function CustomerMenuContent() {
               {session && (
                 <p className="truncate text-[11px] text-neutral-500">
                   {session.branchName}
-                  {session.tableName ? ` Â· ${session.tableName}` : ""}
+                  {session.tableName ? ` · ${session.tableName}` : ""}
                 </p>
               )}
             </div>
@@ -631,7 +631,7 @@ function CustomerMenuContent() {
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
                 Table {session.tableNumber}
-                {session.groupCode ? ` Â· ${session.groupCode}` : ""}
+                {session.groupCode ? ` · ${session.groupCode}` : ""}
               </span>
             )}
           </div>
@@ -693,7 +693,7 @@ function CustomerMenuContent() {
           <div className="mx-auto max-w-md rounded-2xl border border-[#E5EAF2] bg-white p-6 shadow-sm">
             <div className="border-b border-[#E5EAF2] pb-4 text-center">
               <span className="inline-block rounded-full bg-[#FFF1E5] px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[#9A4100]">
-                {tableChoice.restaurantName} Â· Table {tableChoice.tableNumber}
+                {tableChoice.restaurantName} · Table {tableChoice.tableNumber}
               </span>
               <h2 className="mt-3 text-xl font-bold text-[#001B56]">
                 Welcome to RESTOVENT
@@ -708,7 +708,7 @@ function CustomerMenuContent() {
                 </span>
                 {tableChoice.activeGroupCount > 0 && (
                   <span className="text-[#667085]">
-                    Â· {tableChoice.activeGroupCount} active group
+                    · {tableChoice.activeGroupCount} active group
                     {tableChoice.activeGroupCount > 1 ? "s" : ""}
                   </span>
                 )}
@@ -856,7 +856,7 @@ function CustomerMenuContent() {
                     href={`/customer/${restaurantSlug}/bill`}
                     className="text-xs font-semibold text-neutral-900 hover:underline"
                   >
-                    View Table Bill â†’
+                    View Table Bill →
                   </Link>
                 </div>
                 <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
@@ -878,7 +878,7 @@ function CustomerMenuContent() {
                       >
                         {o.status}
                       </span>
-                      <span className="text-neutral-500">Track â†’</span>
+                      <span className="text-neutral-500">Track →</span>
                     </Link>
                   ))}
                 </div>
@@ -1015,7 +1015,7 @@ function CustomerMenuContent() {
                                     <span className="text-[#001B56]">
                                       Customizable
                                       {itemCartQty > 0
-                                        ? ` Â· ${itemCartQty} in cart`
+                                        ? ` · ${itemCartQty} in cart`
                                         : ""}
                                     </span>
                                   )}
@@ -1033,7 +1033,7 @@ function CustomerMenuContent() {
                             <div className="flex shrink-0 items-center">
                               <div className="border-l border-[#E5EAF2] px-2.5 py-1 text-right sm:px-4">
                                 <p className="text-xs font-bold tabular-nums text-neutral-900 sm:text-sm">
-                                  â‚¹{item.basePrice}
+                                  ₹{item.basePrice}
                                 </p>
                               </div>
 
@@ -1048,7 +1048,7 @@ function CustomerMenuContent() {
                                       className="px-1"
                                       aria-label="Decrease quantity"
                                     >
-                                      âˆ’
+                                      −
                                     </button>
                                     <span className="min-w-3.5 text-center tabular-nums">
                                       {simpleLine.quantity}
@@ -1097,9 +1097,9 @@ function CustomerMenuContent() {
               <span className="rounded-lg bg-white/15 px-2.5 py-0.5 text-xs font-bold tabular-nums">
                 {totalCount} item{totalCount > 1 ? "s" : ""}
               </span>
-              <span className="tabular-nums">â‚¹{subtotal.toFixed(2)}</span>
+              <span className="tabular-nums">₹{subtotal.toFixed(2)}</span>
             </div>
-            <span>View Cart â†’</span>
+            <span>View Cart →</span>
           </Link>
         </div>
       )}
@@ -1113,7 +1113,7 @@ function CustomerMenuContent() {
                   Invite Friends to {session.groupCode ?? "Your Group"}
                 </h3>
                 <p className="text-xs text-[#667085]">
-                  Table {session.tableNumber} Â· {session.guestCount ?? 1} guest
+                  Table {session.tableNumber} · {session.guestCount ?? 1} guest
                   {(session.guestCount ?? 1) > 1 ? "s" : ""}
                 </p>
               </div>
@@ -1253,7 +1253,7 @@ function CustomerMenuContent() {
                           {v.name}
                         </span>
                         <span className="font-semibold tabular-nums">
-                          â‚¹{v.price}
+                          ₹{v.price}
                         </span>
                       </label>
                     ))}
@@ -1264,7 +1264,7 @@ function CustomerMenuContent() {
               {customizing.addonGroups.map((g) => (
                 <div key={g.id}>
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                    {g.name} ({g.isRequired ? "Required" : "Optional"} Â· max{" "}
+                    {g.name} ({g.isRequired ? "Required" : "Optional"} · max{" "}
                     {g.maxSelections})
                   </p>
                   <div className="space-y-2">
@@ -1288,7 +1288,7 @@ function CustomerMenuContent() {
                             {o.name}
                           </span>
                           <span className="font-medium tabular-nums text-neutral-600">
-                            +â‚¹{o.price}
+                            +₹{o.price}
                           </span>
                         </label>
                       );
@@ -1305,7 +1305,7 @@ function CustomerMenuContent() {
                   onClick={() => setModalQty((q) => Math.max(1, q - 1))}
                   className="px-1.5"
                 >
-                  âˆ’
+                  −
                 </button>
                 <span className="min-w-5 text-center tabular-nums">
                   {modalQty}
@@ -1323,7 +1323,7 @@ function CustomerMenuContent() {
                 onClick={confirmCustomization}
                 className="flex-1 rounded-xl bg-neutral-900 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800"
               >
-                Add to Cart Â· â‚¹{modalUnitTotal.toFixed(2)}
+                Add to Cart · ₹{modalUnitTotal.toFixed(2)}
               </button>
             </div>
           </div>
