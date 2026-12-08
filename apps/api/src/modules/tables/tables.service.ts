@@ -10,6 +10,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import QRCode from 'qrcode';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { CreateTableDto, UpdateTableDto } from './dto/tables.dto.js';
 
 @Injectable()
@@ -18,10 +19,11 @@ export class TablesService {
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
     private readonly configService: ConfigService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   async list(restaurantId: string) {
-    return this.prisma.table.findMany({
+    const tables = await this.prisma.table.findMany({
       where: { restaurantId },
       orderBy: [{ branchId: 'asc' }, { tableNumber: 'asc' }],
       include: {
@@ -32,16 +34,47 @@ export class TablesService {
         },
         sessions: {
           where: { status: TableSessionStatus.ACTIVE },
+          orderBy: { startedAt: 'asc' },
           select: {
             id: true,
+            groupCode: true,
+            guestCount: true,
             status: true,
             startedAt: true,
             lastActiveAt: true,
             expiresAt: true,
-            _count: { select: { orders: true } },
+            _count: { select: { orders: true, invitations: true } },
+            bill: {
+              select: {
+                id: true,
+                billNumber: true,
+                grandTotal: true,
+                paidAmount: true,
+                paymentStatus: true,
+                billStatus: true,
+              },
+            },
+            invitations: {
+              where: { isActive: true, revokedAt: null },
+              select: { id: true, expiresAt: true, createdAt: true },
+            },
           },
         },
       },
+    });
+
+    return tables.map((table) => {
+      const allocatedSeats = table.sessions.reduce(
+        (sum, s) => sum + s.guestCount,
+        0,
+      );
+      const availableSeats = Math.max(0, table.capacity - allocatedSeats);
+      return {
+        ...table,
+        allocatedSeats,
+        availableSeats,
+        activeGroupCount: table.sessions.length,
+      };
     });
   }
 
@@ -355,18 +388,54 @@ export class TablesService {
     }
 
     const now = new Date();
-    const result = await this.prisma.tableSession.updateMany({
+    const activeIds = await this.prisma.tableSession.findMany({
       where: {
         tableId,
         restaurantId,
         status: TableSessionStatus.ACTIVE,
       },
-      data: {
-        status: TableSessionStatus.CLOSED,
-        closedAt: now,
-        closedById: actorUserId,
-      },
+      select: { id: true },
     });
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const closed = await tx.tableSession.updateMany({
+        where: {
+          tableId,
+          restaurantId,
+          status: TableSessionStatus.ACTIVE,
+        },
+        data: {
+          status: TableSessionStatus.CLOSED,
+          closedAt: now,
+          closedById: actorUserId,
+        },
+      });
+
+      if (activeIds.length > 0) {
+        await tx.groupInvitation.updateMany({
+          where: {
+            tableSessionId: { in: activeIds.map((s) => s.id) },
+            isActive: true,
+          },
+          data: {
+            isActive: false,
+            revokedAt: now,
+            revokedById: actorUserId,
+          },
+        });
+      }
+
+      return closed;
+    });
+
+    for (const s of activeIds) {
+      this.realtime.emitGroupEvent(
+        restaurantId,
+        'group.session_closed',
+        { sessionId: s.id, tableId },
+        s.id,
+      );
+    }
 
     await this.auditLog.log({
       restaurantId,
@@ -379,6 +448,138 @@ export class TablesService {
     });
 
     return { closedCount: result.count };
+  }
+
+  async getTableSessions(restaurantId: string, tableId: string) {
+    const table = await this.prisma.table.findFirst({
+      where: { id: tableId, restaurantId },
+      include: {
+        branch: { select: { id: true, name: true, code: true } },
+      },
+    });
+    if (!table) {
+      throw new NotFoundException('Table not found');
+    }
+
+    const sessions = await this.prisma.tableSession.findMany({
+      where: { tableId, restaurantId },
+      orderBy: { startedAt: 'desc' },
+      take: 30,
+      select: {
+        id: true,
+        groupCode: true,
+        guestCount: true,
+        status: true,
+        startedAt: true,
+        lastActiveAt: true,
+        expiresAt: true,
+        closedAt: true,
+        orders: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            orderNumber: true,
+            status: true,
+            subtotal: true,
+            createdAt: true,
+          },
+        },
+        bill: {
+          select: {
+            id: true,
+            billNumber: true,
+            grandTotal: true,
+            paidAmount: true,
+            paymentStatus: true,
+            billStatus: true,
+          },
+        },
+        invitations: {
+          where: { isActive: true, revokedAt: null },
+          select: { id: true, expiresAt: true, createdAt: true },
+        },
+      },
+    });
+
+    const activeSessions = sessions.filter(
+      (s) => s.status === TableSessionStatus.ACTIVE,
+    );
+    const allocatedSeats = activeSessions.reduce(
+      (sum, s) => sum + s.guestCount,
+      0,
+    );
+
+    return {
+      table: {
+        id: table.id,
+        tableNumber: table.tableNumber,
+        name: table.name,
+        capacity: table.capacity,
+        allocatedSeats,
+        availableSeats: Math.max(0, table.capacity - allocatedSeats),
+        activeGroupCount: activeSessions.length,
+        branch: table.branch,
+      },
+      activeGroups: activeSessions,
+      history: sessions.filter((s) => s.status !== TableSessionStatus.ACTIVE),
+    };
+  }
+
+  async revokeSessionInvitations(
+    restaurantId: string,
+    tableId: string,
+    sessionId: string,
+    actorUserId: string,
+    ipAddress?: string,
+  ) {
+    const session = await this.prisma.tableSession.findFirst({
+      where: { id: sessionId, tableId, restaurantId },
+      select: { id: true, groupCode: true },
+    });
+    if (!session) {
+      throw new NotFoundException('Group session not found for this table');
+    }
+
+    const now = new Date();
+    const updated = await this.prisma.groupInvitation.updateMany({
+      where: {
+        tableSessionId: sessionId,
+        restaurantId,
+        isActive: true,
+      },
+      data: {
+        isActive: false,
+        revokedAt: now,
+        revokedById: actorUserId,
+      },
+    });
+
+    await this.auditLog.log({
+      restaurantId,
+      actorUserId,
+      action: 'GROUP_INVITATIONS_REVOKED_BY_MANAGER',
+      entityType: 'TableSession',
+      entityId: sessionId,
+      afterState: {
+        tableId,
+        groupCode: session.groupCode,
+        revokedCount: updated.count,
+      },
+      ipAddress,
+    });
+
+    this.realtime.emitGroupEvent(
+      restaurantId,
+      'group.invitation_revoked',
+      {
+        sessionId,
+        tableId,
+        groupCode: session.groupCode,
+      },
+      sessionId,
+    );
+
+    return { revokedCount: updated.count };
   }
 
   private generateRawQrToken(): string {

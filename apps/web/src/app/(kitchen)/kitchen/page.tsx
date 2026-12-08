@@ -27,6 +27,7 @@ interface KitchenOrder {
   preparingAt: string | null;
   readyAt: string | null;
   table: { tableNumber: string; name: string | null };
+  tableSession?: { id: string; groupCode: string; guestCount: number } | null;
   items: KitchenOrderItem[];
 }
 
@@ -311,9 +312,17 @@ function OrderTicket({
         <div>
           <p className="text-base font-bold text-neutral-900">
             Table {order.table.tableNumber}
+            {order.tableSession?.groupCode ? (
+              <span className="ml-2 rounded-full bg-[#EAF0FA] px-2 py-0.5 text-xs font-semibold text-[#001B56]">
+                {order.tableSession.groupCode}
+              </span>
+            ) : null}
           </p>
           <p className="font-mono text-xs text-neutral-500">
             {order.orderNumber}
+            {order.tableSession?.id
+              ? ` · Session ${order.tableSession.id.slice(-6)}`
+              : ""}
           </p>
         </div>
         <div className="text-right text-[11px] text-neutral-500">

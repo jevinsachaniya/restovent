@@ -226,6 +226,8 @@ export class OrdersService {
       orderNumber: createdOrder.orderNumber,
       status: createdOrder.status,
       tableNumber: createdOrder.table.tableNumber,
+      groupCode: session.groupCode,
+      tableSessionId: session.sessionId,
       subtotal: createdOrder.subtotal.toString(),
       createdAt: createdOrder.createdAt,
     });
@@ -285,6 +287,7 @@ export class OrdersService {
       orderBy: { createdAt: 'desc' },
       include: {
         table: { select: { id: true, tableNumber: true, name: true } },
+        tableSession: { select: { id: true, groupCode: true, guestCount: true } },
         branch: { select: { id: true, name: true, code: true } },
         items: { include: { addons: true } },
       },
@@ -296,6 +299,7 @@ export class OrdersService {
       where: { id: orderId, restaurantId },
       include: {
         table: { select: { id: true, tableNumber: true, name: true } },
+        tableSession: { select: { id: true, groupCode: true, guestCount: true } },
         branch: { select: { id: true, name: true, code: true } },
         items: { include: { addons: true } },
         statusHistory: { orderBy: { createdAt: 'asc' } },

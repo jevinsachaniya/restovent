@@ -29,6 +29,9 @@ export class KitchenService {
       orderBy: [{ acceptedAt: 'asc' }, { createdAt: 'asc' }],
       include: {
         table: { select: { id: true, tableNumber: true, name: true } },
+        tableSession: {
+          select: { id: true, groupCode: true, guestCount: true },
+        },
         items: {
           include: {
             addons: true,

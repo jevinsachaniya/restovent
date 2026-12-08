@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { forwardRef, Inject, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -51,6 +51,7 @@ export class RealtimeGateway
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
     private readonly rbacService: RbacService,
+    @Inject(forwardRef(() => QrSessionsService))
     private readonly qrSessionsService: QrSessionsService,
   ) {}
 
@@ -189,6 +190,26 @@ export class RealtimeGateway
     this.server
       .to(`session:${tableSessionId}`)
       .emit('order.status_updated', payload);
+  }
+
+  emitGroupEvent(
+    restaurantId: string,
+    event:
+      | 'group.created'
+      | 'group.joined'
+      | 'group.invitation_revoked'
+      | 'group.capacity_changed'
+      | 'group.bill_generated'
+      | 'group.payment_completed'
+      | 'group.session_closed',
+    payload: unknown,
+    tableSessionId?: string,
+  ): void {
+    if (!this.server) return;
+    this.server.to(`restaurant:${restaurantId}:manager`).emit(event, payload);
+    if (tableSessionId) {
+      this.server.to(`session:${tableSessionId}`).emit(event, payload);
+    }
   }
 
   private parseCookies(

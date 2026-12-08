@@ -111,8 +111,9 @@ model Restaurant {
   restaurantUsers RestaurantUser[]
   tables          Table[]
   qrTokens        QrToken[]
-  tableSessions   TableSession[]
-  categories      MenuCategory[]
+  tableSessions    TableSession[]
+  groupInvitations GroupInvitation[]
+  categories       MenuCategory[]
   menuItems       MenuItem[]
   orders          Order[]
   bills           Bill[]
@@ -142,8 +143,9 @@ model Branch {
   restaurant      Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   restaurantUsers RestaurantUser[]
   tables          Table[]
-  tableSessions   TableSession[]
-  categories      MenuCategory[]
+  tableSessions    TableSession[]
+  groupInvitations GroupInvitation[]
+  categories       MenuCategory[]
   menuItems       MenuItem[]
   availability    ItemAvailability[]
   orders          Order[]
@@ -272,9 +274,10 @@ model Table {
 
   restaurant Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   branch     Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  qrTokens   QrToken[]
-  sessions   TableSession[]
-  orders     Order[]
+  qrTokens         QrToken[]
+  sessions         TableSession[]
+  groupInvitations GroupInvitation[]
+  orders           Order[]
 
   @@unique([branchId, tableNumber])
   @@index([restaurantId, branchId])
@@ -305,7 +308,9 @@ model TableSession {
   branchId     String
   tableId      String
   qrTokenId    String
-  sessionToken String             @unique @db.VarChar(128)
+  sessionToken String?            @unique @db.VarChar(128)
+  groupCode    String             @default("Group A") @db.VarChar(40)
+  guestCount   Int                @default(1)
   status       TableSessionStatus @default(ACTIVE)
   startedAt    DateTime           @default(now())
   lastActiveAt DateTime           @default(now())
@@ -313,16 +318,58 @@ model TableSession {
   closedAt     DateTime?
   closedById   String?
 
-  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  branch     Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  table      Table      @relation(fields: [tableId], references: [id], onDelete: Cascade)
-  qrToken    QrToken    @relation(fields: [qrTokenId], references: [id])
-  orders     Order[]
-  bill       Bill?
+  restaurant  Restaurant               @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch      Branch                   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  table       Table                    @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  qrToken     QrToken                  @relation(fields: [qrTokenId], references: [id])
+  credentials TableSessionCredential[]
+  invitations GroupInvitation[]
+  orders      Order[]
+  bill        Bill?
 
   @@index([restaurantId, branchId, status])
   @@index([tableId, status])
+  @@index([tableId, status, restaurantId, branchId])
   @@map("table_sessions")
+}
+
+model TableSessionCredential {
+  id             String    @id @default(cuid())
+  tableSessionId String
+  tokenHash      String    @unique @db.VarChar(128)
+  isOwner        Boolean   @default(false)
+  lastActiveAt   DateTime  @default(now())
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  tableSession TableSession @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
+
+  @@index([tableSessionId])
+  @@map("table_session_credentials")
+}
+
+model GroupInvitation {
+  id             String    @id @default(cuid())
+  restaurantId   String
+  branchId       String
+  tableId        String
+  tableSessionId String
+  codeHash       String    @unique @db.VarChar(128)
+  isActive       Boolean   @default(true)
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  revokedById    String?
+  createdAt      DateTime  @default(now())
+
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  table        Table        @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  tableSession TableSession @relation(fields: [tableSessionId], references: [id], onDelete: Cascade)
+
+  @@index([tableSessionId, isActive])
+  @@index([tableId, isActive])
+  @@index([restaurantId, branchId])
+  @@map("group_invitations")
 }
 
 // ==========================================

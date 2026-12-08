@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -22,6 +22,33 @@ interface TableSessionInfo {
   branchName: string;
   tableNumber: string;
   tableName: string | null;
+  tableCapacity?: number;
+  groupCode?: string;
+  guestCount?: number;
+  isGroupOwner?: boolean;
+}
+
+interface TableChoiceSummary {
+  restaurantId: string;
+  restaurantSlug: string;
+  restaurantName: string;
+  branchId: string;
+  branchName: string;
+  tableId: string;
+  tableNumber: string;
+  tableName: string | null;
+  capacity: number;
+  allocatedSeats: number;
+  availableSeats: number;
+  activeGroupCount: number;
+}
+
+interface GroupInvitationSummary {
+  id: string;
+  isActive: boolean;
+  expiresAt: string;
+  revokedAt: string | null;
+  createdAt: string;
 }
 
 interface MenuVariant {
@@ -99,6 +126,21 @@ function CustomerMenuContent() {
   const qrToken = searchParams.get("t");
 
   const [session, setSession] = useState<TableSessionInfo | null>(null);
+  const [tableChoice, setTableChoice] = useState<TableChoiceSummary | null>(
+    null,
+  );
+  const [choiceMode, setChoiceMode] = useState<"none" | "start" | "join">(
+    "none",
+  );
+  const [guestCountInput, setGuestCountInput] = useState("2");
+  const [joinCodeInput, setJoinCodeInput] = useState("");
+  const [additionalGuestsInput, setAdditionalGuestsInput] = useState("0");
+  const [submittingChoice, setSubmittingChoice] = useState(false);
+  const [choiceError, setChoiceError] = useState<string | null>(null);
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [latestInviteCode, setLatestInviteCode] = useState<string | null>(null);
+  const [invitations, setInvitations] = useState<GroupInvitationSummary[]>([]);
+  const [inviteBusy, setInviteBusy] = useState(false);
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [sessionOrders, setSessionOrders] = useState<SessionOrderSummary[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -115,35 +157,19 @@ function CustomerMenuContent() {
   const [modalQty, setModalQty] = useState(1);
   const [modalError, setModalError] = useState<string | null>(null);
 
-  const bootstrap = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      let resolvedSession: TableSessionInfo;
-      if (qrToken) {
-        const res = await apiFetch<{ session: TableSessionInfo }>(
-          "/public/qr-sessions/resolve",
-          {
-            method: "POST",
-            body: JSON.stringify({ restaurantSlug, token: qrToken }),
-          },
-          false,
-        );
-        resolvedSession = res.session;
-      } else {
-        const res = await apiFetch<{ session: TableSessionInfo }>(
-          "/public/qr-sessions/current",
-          {},
-          false,
-        );
-        if (res.session.restaurantSlug !== restaurantSlug) {
-          throw new Error("Please scan the table QR code to start ordering.");
-        }
-        resolvedSession = res.session;
-      }
-
+  const loadSessionWorkspace = useCallback(
+    async (resolvedSession: TableSessionInfo) => {
       setSession(resolvedSession);
+      setTableChoice(null);
       setCart(loadCart(resolvedSession.sessionId));
+      try {
+        const storedCode = window.sessionStorage.getItem(
+          `rv_invite_${resolvedSession.sessionId}`,
+        );
+        if (storedCode) setLatestInviteCode(storedCode);
+      } catch {
+        // Ignore storage errors
+      }
 
       const [menuRes, ordersRes] = await Promise.all([
         apiFetch<{ categories: MenuCategory[] }>(
@@ -157,6 +183,56 @@ function CustomerMenuContent() {
       ]);
       setCategories(menuRes.categories);
       setSessionOrders(ordersRes);
+    },
+    [restaurantSlug],
+  );
+
+  const bootstrap = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setChoiceError(null);
+    try {
+      if (qrToken) {
+        const inspectRes = await apiFetch<
+          | {
+              resumed: true;
+              requiresChoice: false;
+              session: TableSessionInfo;
+            }
+          | {
+              resumed: false;
+              requiresChoice: true;
+              table: TableChoiceSummary;
+            }
+        >(
+          "/public/qr-sessions/inspect",
+          {
+            method: "POST",
+            body: JSON.stringify({ restaurantSlug, token: qrToken }),
+          },
+          false,
+        );
+
+        if (inspectRes.resumed) {
+          await loadSessionWorkspace(inspectRes.session);
+        } else {
+          setSession(null);
+          setTableChoice(inspectRes.table);
+          setGuestCountInput(
+            String(Math.min(2, Math.max(1, inspectRes.table.availableSeats))),
+          );
+        }
+      } else {
+        const res = await apiFetch<{ session: TableSessionInfo }>(
+          "/public/qr-sessions/current",
+          {},
+          false,
+        );
+        if (res.session.restaurantSlug !== restaurantSlug) {
+          throw new Error("Please scan the table QR code to start ordering.");
+        }
+        await loadSessionWorkspace(res.session);
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -168,7 +244,150 @@ function CustomerMenuContent() {
     } finally {
       setLoading(false);
     }
-  }, [qrToken, restaurantSlug]);
+  }, [loadSessionWorkspace, qrToken, restaurantSlug]);
+
+  async function handleStartSeparateGroup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!qrToken) return;
+    setSubmittingChoice(true);
+    setChoiceError(null);
+    try {
+      const guestCount = Math.max(1, Math.floor(Number(guestCountInput) || 1));
+      const res = await apiFetch<{
+        session: TableSessionInfo;
+        invitationCode: string;
+      }>(
+        "/public/qr-sessions/start-group",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            restaurantSlug,
+            token: qrToken,
+            guestCount,
+          }),
+        },
+        false,
+      );
+      setLatestInviteCode(res.invitationCode);
+      try {
+        window.sessionStorage.setItem(
+          `rv_invite_${res.session.sessionId}`,
+          res.invitationCode,
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      await loadSessionWorkspace(res.session);
+    } catch (err) {
+      setChoiceError(
+        err instanceof ApiError
+          ? err.message
+          : "Could not start a separate group right now.",
+      );
+    } finally {
+      setSubmittingChoice(false);
+    }
+  }
+
+  async function handleJoinExistingGroup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!qrToken) return;
+    setSubmittingChoice(true);
+    setChoiceError(null);
+    try {
+      const additionalGuests = Math.max(
+        0,
+        Math.floor(Number(additionalGuestsInput) || 0),
+      );
+      const res = await apiFetch<{ session: TableSessionInfo }>(
+        "/public/qr-sessions/join-group",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            restaurantSlug,
+            token: qrToken,
+            invitationCode: joinCodeInput.trim(),
+            additionalGuests,
+          }),
+        },
+        false,
+      );
+      await loadSessionWorkspace(res.session);
+    } catch (err) {
+      setChoiceError(
+        err instanceof ApiError
+          ? err.message
+          : "Invalid, expired, or revoked group invitation code.",
+      );
+    } finally {
+      setSubmittingChoice(false);
+    }
+  }
+
+  async function openInviteModal() {
+    setInviteModalOpen(true);
+    try {
+      const list = await apiFetch<GroupInvitationSummary[]>(
+        "/public/qr-sessions/invitations",
+        {},
+        false,
+      );
+      setInvitations(list);
+    } catch {
+      // Ignore transient errors
+    }
+  }
+
+  async function handleCreateNewInvite() {
+    setInviteBusy(true);
+    try {
+      const res = await apiFetch<
+        GroupInvitationSummary & { invitationCode: string }
+      >(
+        "/public/qr-sessions/invitations",
+        { method: "POST", body: JSON.stringify({}) },
+        false,
+      );
+      setLatestInviteCode(res.invitationCode);
+      if (session) {
+        try {
+          window.sessionStorage.setItem(
+            `rv_invite_${session.sessionId}`,
+            res.invitationCode,
+          );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      const list = await apiFetch<GroupInvitationSummary[]>(
+        "/public/qr-sessions/invitations",
+        {},
+        false,
+      );
+      setInvitations(list);
+    } finally {
+      setInviteBusy(false);
+    }
+  }
+
+  async function handleRevokeInvite(invitationId: string) {
+    setInviteBusy(true);
+    try {
+      await apiFetch(
+        `/public/qr-sessions/invitations/${invitationId}/revoke`,
+        { method: "POST", body: JSON.stringify({}) },
+        false,
+      );
+      const list = await apiFetch<GroupInvitationSummary[]>(
+        "/public/qr-sessions/invitations",
+        {},
+        false,
+      );
+      setInvitations(list);
+    } finally {
+      setInviteBusy(false);
+    }
+  }
 
   useEffect(() => {
     void bootstrap();
@@ -349,13 +568,15 @@ function CustomerMenuContent() {
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
                     Table {session.tableNumber}
+                    {session.groupCode ? ` Â· ${session.groupCode}` : ""}
+                    {session.guestCount ? ` (${session.guestCount})` : ""}
                   </span>
                 )}
               </div>
               {session && (
                 <p className="truncate text-xs text-neutral-500">
                   {session.branchName}
-                  {session.tableName ? ` · ${session.tableName}` : ""}
+                  {session.tableName ? ` Â· ${session.tableName}` : ""}
                 </p>
               )}
             </div>
@@ -364,6 +585,15 @@ function CustomerMenuContent() {
             <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
               {session && (
                 <>
+                  {session.isGroupOwner && (
+                    <button
+                      type="button"
+                      onClick={() => void openInviteModal()}
+                      className="inline-flex h-8 items-center rounded-xl border border-[#001B56]/30 bg-[#EAF0FA] px-2 text-[11px] font-semibold text-[#001B56]"
+                    >
+                      Invite
+                    </button>
+                  )}
                   <Link
                     href={`/customer/${restaurantSlug}/bill`}
                     className="inline-flex h-8 items-center rounded-xl border border-neutral-300 bg-white px-2.5 text-xs font-semibold text-neutral-700"
@@ -391,7 +621,7 @@ function CustomerMenuContent() {
               {session && (
                 <p className="truncate text-[11px] text-neutral-500">
                   {session.branchName}
-                  {session.tableName ? ` · ${session.tableName}` : ""}
+                  {session.tableName ? ` Â· ${session.tableName}` : ""}
                 </p>
               )}
             </div>
@@ -399,6 +629,7 @@ function CustomerMenuContent() {
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
                 Table {session.tableNumber}
+                {session.groupCode ? ` Â· ${session.groupCode}` : ""}
               </span>
             )}
           </div>
@@ -407,6 +638,15 @@ function CustomerMenuContent() {
           <div className="hidden shrink-0 items-center gap-2 sm:flex">
             {session && (
               <>
+                {session.isGroupOwner && (
+                  <button
+                    type="button"
+                    onClick={() => void openInviteModal()}
+                    className="inline-flex h-9 items-center rounded-xl border border-[#001B56]/30 bg-[#EAF0FA] px-3 text-xs font-semibold text-[#001B56] transition hover:bg-[#DCE6F7]"
+                  >
+                    Group Invite
+                  </button>
+                )}
                 <Link
                   href={`/customer/${restaurantSlug}/bill`}
                   className="inline-flex h-9 items-center rounded-xl border border-neutral-300 bg-white px-3.5 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-100"
@@ -447,6 +687,161 @@ function CustomerMenuContent() {
               Back to Home
             </Link>
           </div>
+        ) : tableChoice ? (
+          <div className="mx-auto max-w-md rounded-2xl border border-[#E5EAF2] bg-white p-6 shadow-sm">
+            <div className="border-b border-[#E5EAF2] pb-4 text-center">
+              <span className="inline-block rounded-full bg-[#FFF1E5] px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-[#9A4100]">
+                {tableChoice.restaurantName} Â· Table {tableChoice.tableNumber}
+              </span>
+              <h2 className="mt-3 text-xl font-bold text-[#001B56]">
+                Welcome to RESTOVENT
+              </h2>
+              <p className="mt-1 text-xs text-[#667085]">
+                How would you like to order?
+              </p>
+              <div className="mt-3 inline-flex items-center gap-3 rounded-xl bg-[#F4F6FA] px-3.5 py-2 text-xs">
+                <span className="font-semibold text-[#17243D]">
+                  Available Seats: {tableChoice.availableSeats} /{" "}
+                  {tableChoice.capacity}
+                </span>
+                {tableChoice.activeGroupCount > 0 && (
+                  <span className="text-[#667085]">
+                    Â· {tableChoice.activeGroupCount} active group
+                    {tableChoice.activeGroupCount > 1 ? "s" : ""}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {choiceError && (
+              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                {choiceError}
+              </div>
+            )}
+
+            <div className="mt-5 space-y-3">
+              <button
+                type="button"
+                disabled={tableChoice.availableSeats <= 0}
+                onClick={() => {
+                  setChoiceError(null);
+                  setChoiceMode(choiceMode === "start" ? "none" : "start");
+                }}
+                className={`w-full rounded-xl border p-4 text-left transition ${
+                  choiceMode === "start"
+                    ? "border-[#001B56] bg-[#EAF0FA]/60"
+                    : "border-[#E5EAF2] bg-white hover:bg-[#F4F6FA]"
+                } disabled:cursor-not-allowed disabled:opacity-50`}
+              >
+                <p className="text-sm font-bold text-[#001B56]">
+                  Start a Separate Group
+                </p>
+                <p className="mt-0.5 text-xs text-[#667085]">
+                  {tableChoice.availableSeats > 0
+                    ? "Get your own independent orders, menu session, and separate bill."
+                    : "Table is currently at full capacity."}
+                </p>
+              </button>
+
+              {choiceMode === "start" && (
+                <form
+                  onSubmit={handleStartSeparateGroup}
+                  className="space-y-3 rounded-xl border border-[#E5EAF2] bg-[#F4F6FA] p-4"
+                >
+                  <div>
+                    <label className="block text-xs font-semibold text-[#17243D]">
+                      Number of Guests (Max {tableChoice.availableSeats})
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={tableChoice.availableSeats}
+                      value={guestCountInput}
+                      onChange={(e) => setGuestCountInput(e.target.value)}
+                      required
+                      className="mt-1 w-full rounded-xl border border-[#E5EAF2] bg-white px-3 py-2 text-sm text-[#17243D]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={
+                      submittingChoice || tableChoice.availableSeats <= 0
+                    }
+                    className="w-full rounded-xl bg-[#001B56] py-2.5 text-xs font-semibold text-white transition hover:bg-[#0B2D70] disabled:opacity-60"
+                  >
+                    {submittingChoice
+                      ? "Starting Group..."
+                      : "Start Separate Group & View Menu"}
+                  </button>
+                </form>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setChoiceError(null);
+                  setChoiceMode(choiceMode === "join" ? "none" : "join");
+                }}
+                className={`w-full rounded-xl border p-4 text-left transition ${
+                  choiceMode === "join"
+                    ? "border-[#FF7E18] bg-[#FFF1E5]/50"
+                    : "border-[#E5EAF2] bg-white hover:bg-[#F4F6FA]"
+                }`}
+              >
+                <p className="text-sm font-bold text-[#17243D]">
+                  Join an Existing Group
+                </p>
+                <p className="mt-0.5 text-xs text-[#667085]">
+                  Enter the Group Invitation Code shared by your tablemates.
+                </p>
+              </button>
+
+              {choiceMode === "join" && (
+                <form
+                  onSubmit={handleJoinExistingGroup}
+                  className="space-y-3 rounded-xl border border-[#E5EAF2] bg-[#F4F6FA] p-4"
+                >
+                  <div>
+                    <label className="block text-xs font-semibold text-[#17243D]">
+                      Group Invitation Code / PIN
+                    </label>
+                    <input
+                      type="text"
+                      value={joinCodeInput}
+                      onChange={(e) =>
+                        setJoinCodeInput(e.target.value.toUpperCase())
+                      }
+                      placeholder="e.g. K7M9P2XQ"
+                      required
+                      className="mt-1 w-full rounded-xl border border-[#E5EAF2] bg-white px-3 py-2 font-mono text-sm uppercase tracking-wider text-[#17243D]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#17243D]">
+                      Additional Seats Needed (0 if already counted)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={tableChoice.availableSeats}
+                      value={additionalGuestsInput}
+                      onChange={(e) => setAdditionalGuestsInput(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[#E5EAF2] bg-white px-3 py-2 text-sm text-[#17243D]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={submittingChoice || !joinCodeInput.trim()}
+                    className="w-full rounded-xl bg-[#FF7E18] py-2.5 text-xs font-semibold text-white transition hover:bg-[#E06A0D] disabled:opacity-60"
+                  >
+                    {submittingChoice
+                      ? "Verifying Code..."
+                      : "Join Group & View Menu"}
+                  </button>
+                </form>
+              )}
+            </div>
+          </div>
         ) : (
           <>
             {activeOrders.length > 0 && (
@@ -459,7 +854,7 @@ function CustomerMenuContent() {
                     href={`/customer/${restaurantSlug}/bill`}
                     className="text-xs font-semibold text-neutral-900 hover:underline"
                   >
-                    View Table Bill →
+                    View Table Bill â†’
                   </Link>
                 </div>
                 <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
@@ -481,7 +876,7 @@ function CustomerMenuContent() {
                       >
                         {o.status}
                       </span>
-                      <span className="text-neutral-500">Track →</span>
+                      <span className="text-neutral-500">Track â†’</span>
                     </Link>
                   ))}
                 </div>
@@ -617,7 +1012,7 @@ function CustomerMenuContent() {
                                     <span className="text-[#001B56]">
                                       Customizable
                                       {itemCartQty > 0
-                                        ? ` · ${itemCartQty} in cart`
+                                        ? ` Â· ${itemCartQty} in cart`
                                         : ""}
                                     </span>
                                   )}
@@ -635,7 +1030,7 @@ function CustomerMenuContent() {
                             <div className="flex shrink-0 items-center">
                               <div className="border-l border-[#E5EAF2] px-2.5 py-1 text-right sm:px-4">
                                 <p className="text-xs font-bold tabular-nums text-neutral-900 sm:text-sm">
-                                  ₹{item.basePrice}
+                                  â‚¹{item.basePrice}
                                 </p>
                               </div>
 
@@ -650,7 +1045,7 @@ function CustomerMenuContent() {
                                       className="px-1"
                                       aria-label="Decrease quantity"
                                     >
-                                      −
+                                      âˆ’
                                     </button>
                                     <span className="min-w-3.5 text-center tabular-nums">
                                       {simpleLine.quantity}
@@ -699,10 +1094,98 @@ function CustomerMenuContent() {
               <span className="rounded-lg bg-white/15 px-2.5 py-0.5 text-xs font-bold tabular-nums">
                 {totalCount} item{totalCount > 1 ? "s" : ""}
               </span>
-              <span className="tabular-nums">₹{subtotal.toFixed(2)}</span>
+              <span className="tabular-nums">â‚¹{subtotal.toFixed(2)}</span>
             </div>
-            <span>View Cart →</span>
+            <span>View Cart â†’</span>
           </Link>
+        </div>
+      )}
+
+      {inviteModalOpen && session && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/50 backdrop-blur-xs sm:items-center sm:p-4">
+          <div className="w-full max-w-md rounded-t-3xl bg-white p-6 shadow-xl sm:rounded-2xl">
+            <div className="flex items-start justify-between gap-3 border-b pb-3">
+              <div>
+                <h3 className="text-base font-bold text-[#001B56]">
+                  Invite Friends to {session.groupCode ?? "Your Group"}
+                </h3>
+                <p className="text-xs text-[#667085]">
+                  Table {session.tableNumber} Â· {session.guestCount ?? 1} guest
+                  {(session.guestCount ?? 1) > 1 ? "s" : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInviteModalOpen(false)}
+                className="rounded-lg border px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-100"
+              >
+                Close
+              </button>
+            </div>
+
+            {latestInviteCode && (
+              <div className="mt-4 rounded-xl border border-[#001B56]/20 bg-[#EAF0FA] p-4 text-center">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#001B56]">
+                  Share Group PIN / Invitation Code
+                </p>
+                <p className="mt-1 font-mono text-2xl font-bold tracking-widest text-[#001B56]">
+                  {latestInviteCode}
+                </p>
+                <p className="mt-1 text-[11px] text-[#667085]">
+                  Ask your tablemates to scan the table QR and choose &ldquo;Join
+                  an Existing Group&rdquo;.
+                </p>
+              </div>
+            )}
+
+            <div className="mt-4">
+              <button
+                type="button"
+                disabled={inviteBusy}
+                onClick={() => void handleCreateNewInvite()}
+                className="w-full rounded-xl bg-[#001B56] py-2.5 text-xs font-semibold text-white hover:bg-[#0B2D70] disabled:opacity-60"
+              >
+                {inviteBusy ? "Updating..." : "Generate New Invitation Code"}
+              </button>
+            </div>
+
+            {invitations.length > 0 && (
+              <div className="mt-4 space-y-2 border-t pt-3">
+                <p className="text-xs font-semibold text-[#667085]">
+                  Active &amp; Recent Invitations
+                </p>
+                {invitations.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="flex items-center justify-between rounded-xl border border-[#E5EAF2] px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <span
+                        className={`font-semibold ${
+                          inv.isActive ? "text-emerald-700" : "text-neutral-400"
+                        }`}
+                      >
+                        {inv.isActive ? "Active" : "Revoked"}
+                      </span>
+                      <span className="ml-2 text-[#667085]">
+                        Expires {new Date(inv.expiresAt).toLocaleTimeString()}
+                      </span>
+                    </div>
+                    {inv.isActive && (
+                      <button
+                        type="button"
+                        disabled={inviteBusy}
+                        onClick={() => void handleRevokeInvite(inv.id)}
+                        className="rounded-lg border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50"
+                      >
+                        Revoke
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -767,7 +1250,7 @@ function CustomerMenuContent() {
                           {v.name}
                         </span>
                         <span className="font-semibold tabular-nums">
-                          ₹{v.price}
+                          â‚¹{v.price}
                         </span>
                       </label>
                     ))}
@@ -778,7 +1261,7 @@ function CustomerMenuContent() {
               {customizing.addonGroups.map((g) => (
                 <div key={g.id}>
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                    {g.name} ({g.isRequired ? "Required" : "Optional"} · max{" "}
+                    {g.name} ({g.isRequired ? "Required" : "Optional"} Â· max{" "}
                     {g.maxSelections})
                   </p>
                   <div className="space-y-2">
@@ -802,7 +1285,7 @@ function CustomerMenuContent() {
                             {o.name}
                           </span>
                           <span className="font-medium tabular-nums text-neutral-600">
-                            +₹{o.price}
+                            +â‚¹{o.price}
                           </span>
                         </label>
                       );
@@ -819,7 +1302,7 @@ function CustomerMenuContent() {
                   onClick={() => setModalQty((q) => Math.max(1, q - 1))}
                   className="px-1.5"
                 >
-                  −
+                  âˆ’
                 </button>
                 <span className="min-w-5 text-center tabular-nums">
                   {modalQty}
@@ -837,7 +1320,7 @@ function CustomerMenuContent() {
                 onClick={confirmCustomization}
                 className="flex-1 rounded-xl bg-neutral-900 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800"
               >
-                Add to Cart · ₹{modalUnitTotal.toFixed(2)}
+                Add to Cart Â· â‚¹{modalUnitTotal.toFixed(2)}
               </button>
             </div>
           </div>

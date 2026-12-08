@@ -18,6 +18,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
+import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 import { TABLE_SESSION_COOKIE } from '../qr-sessions/qr-sessions.service.js';
 import {
   CreateTaxConfigDto,
@@ -48,6 +49,7 @@ export class BillingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   // ==========================================
@@ -919,7 +921,7 @@ export class BillingService {
         );
       }
 
-      return tx.tableSession.update({
+      const closedSession = await tx.tableSession.update({
         where: { id: sessionId },
         data: {
           status: TableSessionStatus.CLOSED,
@@ -927,7 +929,30 @@ export class BillingService {
           closedById: actorUserId,
         },
       });
+
+      await tx.groupInvitation.updateMany({
+        where: { tableSessionId: sessionId, isActive: true },
+        data: {
+          isActive: false,
+          revokedAt: now,
+          revokedById: actorUserId,
+        },
+      });
+
+      return closedSession;
     });
+
+    this.realtime.emitGroupEvent(
+      restaurantId,
+      'group.session_closed',
+      {
+        sessionId: closed.id,
+        tableId: closed.tableId,
+        groupCode: closed.groupCode,
+        guestCount: closed.guestCount,
+      },
+      closed.id,
+    );
 
     await this.auditLog.log({
       restaurantId,
@@ -1226,6 +1251,17 @@ export class BillingService {
     });
 
     if (!result.alreadyProcessed) {
+      this.realtime.emitGroupEvent(
+        session.restaurantId,
+        'group.payment_completed',
+        {
+          sessionId: session.id,
+          billId: result.billId,
+          amount: result.amount,
+          method: dto.method,
+        },
+        session.id,
+      );
       await this.auditLog.log({
         restaurantId: session.restaurantId,
         actorUserId: null,

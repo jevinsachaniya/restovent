@@ -131,6 +131,34 @@ export class TablesController {
     );
   }
 
+  @Get(':tableId/sessions')
+  getTableSessions(
+    @Param('tableId') tableId: string,
+    @Req() req: Request & { tenantContext?: { restaurantId: string } },
+  ) {
+    return this.service.getTableSessions(
+      req.tenantContext!.restaurantId,
+      tableId,
+    );
+  }
+
+  @Post(':tableId/sessions/:sessionId/invitations/revoke')
+  @HttpCode(HttpStatus.OK)
+  revokeSessionInvitations(
+    @Param('tableId') tableId: string,
+    @Param('sessionId') sessionId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Req() req: Request & { tenantContext?: { restaurantId: string } },
+  ) {
+    return this.service.revokeSessionInvitations(
+      req.tenantContext!.restaurantId,
+      tableId,
+      sessionId,
+      user.userId,
+      req.ip,
+    );
+  }
+
   @Post(':tableId/session/close')
   @HttpCode(HttpStatus.OK)
   closeSession(
