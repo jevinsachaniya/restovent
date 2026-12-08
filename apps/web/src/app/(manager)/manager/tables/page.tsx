@@ -1,23 +1,10 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
 import { ProtectedPortalShell } from "@/components/auth/ProtectedPortalShell";
-import { CustomSelect } from "@/components/ui/CustomSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { MANAGER_NAV } from "@/lib/portal-nav";
-
-const createTableSchema = z.object({
-  branchId: z.string().min(1, "Select a branch"),
-  tableNumber: z.string().min(1, "Table number is required"),
-  name: z.string().optional(),
-  capacity: z.coerce.number().int().min(1).default(4),
-});
-
-type CreateTableValues = z.input<typeof createTableSchema>;
 
 interface BranchOption {
   id: string;
@@ -99,7 +86,6 @@ interface QrResult {
 
 export default function ManagerTablesPage() {
   const [tables, setTables] = useState<TableRow[]>([]);
-  const [branches, setBranches] = useState<BranchOption[]>([]);
   const [qrPreview, setQrPreview] = useState<QrResult | null>(null);
   const [groupsModal, setGroupsModal] = useState<TableSessionsModalData | null>(
     null,
@@ -110,28 +96,12 @@ export default function ManagerTablesPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    watch,
-    setValue,
-    formState: { errors, isSubmitting },
-  } = useForm<CreateTableValues>({
-    resolver: zodResolver(createTableSchema),
-    defaultValues: { capacity: 4 },
-  });
-
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [tableList, branchList] = await Promise.all([
-        apiFetch<TableRow[]>("/manager/tables"),
-        apiFetch<BranchOption[]>("/manager/branches"),
-      ]);
+      const tableList = await apiFetch<TableRow[]>("/manager/tables");
       setTables(tableList);
-      setBranches(branchList);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load tables");
     } finally {
@@ -142,30 +112,6 @@ export default function ManagerTablesPage() {
   useEffect(() => {
     void load();
   }, [load]);
-
-  async function onCreate(raw: CreateTableValues) {
-    setError(null);
-    const parsed = createTableSchema.parse(raw);
-    try {
-      const res = await apiFetch<{
-        table: { id: string };
-        qrScanUrl: string;
-        qrCodeDataUrl: string;
-      }>("/manager/tables", {
-        method: "POST",
-        body: JSON.stringify(parsed),
-      });
-      setQrPreview({
-        tableId: res.table.id,
-        qrScanUrl: res.qrScanUrl,
-        qrCodeDataUrl: res.qrCodeDataUrl,
-      });
-      reset({ capacity: 4 });
-      await load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to create table");
-    }
-  }
 
   async function handleViewQr(tableId: string) {
     setBusyId(tableId);
@@ -334,133 +280,20 @@ export default function ManagerTablesPage() {
       loginPath="/manager/login"
       navLinks={MANAGER_NAV}
     >
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="space-y-6">
-          <div className="rounded-lg border bg-white p-6">
-            <h2 className="text-lg font-semibold">Add Table</h2>
-            <form onSubmit={handleSubmit(onCreate)} className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-neutral-700">
-                  Branch
-                </label>
-                <CustomSelect
-                  value={watch("branchId") ?? ""}
-                  onChange={(val) =>
-                    setValue("branchId", val, { shouldValidate: true })
-                  }
-                  placeholder="Select branch..."
-                  options={branches.map((b) => ({
-                    value: b.id,
-                    label: `${b.name} (${b.code})`,
-                  }))}
-                  className="mt-1"
-                />
-                {errors.branchId && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {errors.branchId.message}
-                  </p>
-                )}
-              </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs font-medium text-[#667085]">
+          Showing {tables.length} {tables.length === 1 ? "table" : "tables"}
+        </p>
+        <Link
+          href="/manager/tables/new"
+          className="rounded-xl bg-[#001B56] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0B2D70]"
+        >
+          + Add Table
+        </Link>
+      </div>
 
-              <div>
-                <label className="block text-xs font-medium text-neutral-700">
-                  Table Number
-                </label>
-                <input
-                  {...register("tableNumber")}
-                  placeholder="e.g. T-01"
-                  className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
-                />
-                {errors.tableNumber && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {errors.tableNumber.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-neutral-700">
-                    Label (optional)
-                  </label>
-                  <input
-                    {...register("name")}
-                    placeholder="Window Table"
-                    className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-neutral-700">
-                    Capacity
-                  </label>
-                  <input
-                    type="number"
-                    {...register("capacity")}
-                    className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-60"
-              >
-                {isSubmitting ? "Creating..." : "Create Table & Generate QR"}
-              </button>
-            </form>
-          </div>
-
-          {qrPreview && (
-            <div className="rounded-lg border bg-white p-6 text-center">
-              <h3 className="text-sm font-semibold text-neutral-900">
-                Printable Table QR Code
-                {qrPreview.tableNumber ? ` · ${qrPreview.tableNumber}` : ""}
-              </h3>
-              <img
-                src={qrPreview.qrCodeDataUrl}
-                alt="Table QR Code"
-                className="mx-auto my-3 h-48 w-48 rounded border p-2"
-              />
-              <p className="break-all text-xs text-neutral-500">
-                {qrPreview.qrScanUrl}
-              </p>
-              <div className="mt-3 flex flex-wrap justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleCopyUrl(qrPreview.qrScanUrl)}
-                  className="rounded border px-3 py-1.5 text-xs font-medium hover:bg-neutral-50"
-                >
-                  {copiedUrl ? "Copied!" : "Copy Link"}
-                </button>
-                <a
-                  href={qrPreview.qrScanUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded border px-3 py-1.5 text-xs font-medium hover:bg-neutral-50"
-                >
-                  Open Link
-                </a>
-                <a
-                  href={qrPreview.qrCodeDataUrl}
-                  download={`table-${qrPreview.tableNumber ?? "qr"}.png`}
-                  className="rounded border px-3 py-1.5 text-xs font-medium hover:bg-neutral-50"
-                >
-                  Download PNG
-                </a>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="rounded border px-3 py-1.5 text-xs font-medium hover:bg-neutral-50"
-                >
-                  Print
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-
-        <section className="min-w-0 lg:col-span-2">
+      <div className="w-full space-y-6">
+        <section className="w-full min-w-0">
           {error && (
             <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
               {error}
@@ -738,6 +571,65 @@ export default function ManagerTablesPage() {
           )}
         </section>
       </div>
+
+      {qrPreview && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#001B56]/45 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-md rounded-2xl border border-[#E5EAF2] bg-white p-6 text-center shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5EAF2] pb-3">
+              <h3 className="text-sm font-bold text-[#001B56]">
+                Printable Table QR Code
+                {qrPreview.tableNumber ? ` · ${qrPreview.tableNumber}` : ""}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setQrPreview(null)}
+                className="rounded-lg border px-2.5 py-1 text-xs font-semibold text-[#17243D] hover:bg-[#EAF0FA]"
+              >
+                Close
+              </button>
+            </div>
+            <img
+              src={qrPreview.qrCodeDataUrl}
+              alt="Table QR Code"
+              className="mx-auto my-4 h-52 w-52 rounded-xl border border-[#E5EAF2] p-2"
+            />
+            <p className="break-all text-xs text-[#667085]">
+              {qrPreview.qrScanUrl}
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyUrl(qrPreview.qrScanUrl)}
+                className="rounded-xl border border-[#E5EAF2] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF0FA]"
+              >
+                {copiedUrl ? "Copied!" : "Copy Link"}
+              </button>
+              <a
+                href={qrPreview.qrScanUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-xl border border-[#E5EAF2] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF0FA]"
+              >
+                Open Link
+              </a>
+              <a
+                href={qrPreview.qrCodeDataUrl}
+                download={`table-${qrPreview.tableNumber ?? "qr"}.png`}
+                className="rounded-xl border border-[#E5EAF2] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAF0FA]"
+              >
+                Download PNG
+              </a>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="rounded-xl bg-[#001B56] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0B2D70]"
+              >
+                Print
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {groupsModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#001B56]/45 p-4 backdrop-blur-[1px]">
