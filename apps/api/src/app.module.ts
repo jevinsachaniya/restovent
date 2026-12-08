@@ -30,6 +30,7 @@ import { StaffModule } from './modules/staff/staff.module.js';
 import { StorageModule } from './modules/storage/storage.module.js';
 import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module.js';
 import { SuperAdminModule } from './modules/super-admin/super-admin.module.js';
+import { SupportTicketsModule } from './modules/support-tickets/support-tickets.module.js';
 import { TablesModule } from './modules/tables/tables.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -50,6 +51,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuthModule,
     PortalsModule,
     SuperAdminModule,
+    SupportTicketsModule,
     RestaurantsModule,
     BranchesModule,
     StaffModule,

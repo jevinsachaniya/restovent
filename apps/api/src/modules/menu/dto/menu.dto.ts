@@ -41,6 +41,10 @@ export class CreateMenuItemDto {
 
   @IsOptional()
   @IsString()
+  nameGu?: string;
+
+  @IsOptional()
+  @IsString()
   description?: string;
 
   @Type(() => Number)
@@ -95,6 +99,10 @@ export class UpdateMenuItemDto {
   @IsString()
   @MinLength(2)
   name?: string;
+
+  @IsOptional()
+  @IsString()
+  nameGu?: string;
 
   @IsOptional()
   @IsString()

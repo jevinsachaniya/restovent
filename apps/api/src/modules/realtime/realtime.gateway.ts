@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Logger } from '@nestjs/common';
+import { Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -39,7 +39,7 @@ import { RbacService } from '../rbac/rbac.service.js';
   },
 })
 export class RealtimeGateway
-  implements OnGatewayConnection, OnGatewayDisconnect
+  implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit
 {
   private readonly logger = new Logger(RealtimeGateway.name);
 
@@ -51,9 +51,30 @@ export class RealtimeGateway
     private readonly configService: ConfigService,
     private readonly prisma: PrismaService,
     private readonly rbacService: RbacService,
-    @Inject(forwardRef(() => QrSessionsService))
     private readonly qrSessionsService: QrSessionsService,
   ) {}
+
+  onModuleInit(): void {
+    this.qrSessionsService.groupEvents.on(
+      'group.event',
+      (data: {
+        restaurantId: string;
+        event:
+          | 'group.created'
+          | 'group.joined'
+          | 'group.invitation_revoked';
+        payload: unknown;
+        tableSessionId?: string;
+      }) => {
+        this.emitGroupEvent(
+          data.restaurantId,
+          data.event,
+          data.payload,
+          data.tableSessionId,
+        );
+      },
+    );
+  }
 
   async handleConnection(client: Socket): Promise<void> {
     const cookies = this.parseCookies(client.handshake.headers.cookie);

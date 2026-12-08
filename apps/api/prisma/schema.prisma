@@ -402,6 +402,7 @@ model MenuItem {
   branchId        String?
   categoryId      String
   name            String    @db.VarChar(150)
+  nameGu          String?   @db.VarChar(150)
   description     String?   @db.Text
   basePrice       Decimal   @db.Decimal(10, 2)
   imageUrl        String?   @db.MediumText

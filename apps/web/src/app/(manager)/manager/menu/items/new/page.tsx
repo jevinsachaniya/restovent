@@ -16,6 +16,7 @@ import { MANAGER_NAV } from "@/lib/portal-nav";
 const createItemSchema = z.object({
   categoryId: z.string().min(1, "Select a category"),
   name: z.string().min(2, "Item name is required"),
+  nameGu: z.string().optional(),
   description: z.string().optional(),
   basePrice: z.coerce.number().positive("Price must be greater than 0"),
   foodLabel: z.enum(["VEG", "NON_VEG", "EGG", "VEGAN", "JAIN"]),
@@ -73,6 +74,7 @@ export default function NewMenuItemPage() {
         body: JSON.stringify({
           categoryId: parsed.categoryId,
           name: parsed.name,
+          nameGu: parsed.nameGu?.trim() || undefined,
           description: parsed.description || undefined,
           basePrice: parsed.basePrice,
           foodLabel: parsed.foodLabel,
@@ -147,18 +149,30 @@ export default function NewMenuItemPage() {
             )}
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-neutral-700">
-              Item Name
-            </label>
-            <input
-              {...register("name")}
-              className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
-              placeholder="e.g. Sev Tameta"
-            />
-            {errors.name && (
-              <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>
-            )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-sm font-medium text-neutral-700">
+                Item Name (English)
+              </label>
+              <input
+                {...register("name")}
+                className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+                placeholder="e.g. Pizza"
+              />
+              {errors.name && (
+                <p className="mt-1 text-xs text-red-600">{errors.name.message}</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700">
+                Gujarati Name (ગુજરાતી નામ - Optional)
+              </label>
+              <input
+                {...register("nameGu")}
+                className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+                placeholder="e.g. પિઝા"
+              />
+            </div>
           </div>
 
           <div>

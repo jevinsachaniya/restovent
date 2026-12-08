@@ -4,6 +4,7 @@ export const SUPER_ADMIN_NAV = [
   { label: "Subscriptions", href: "/super-admin/subscriptions" },
   { label: "Plans", href: "/super-admin/plans" },
   { label: "Payments", href: "/super-admin/payments" },
+  { label: "Support Tickets", href: "/super-admin/tickets" },
 ];
 
 export const MANAGER_NAV = [
@@ -17,6 +18,7 @@ export const MANAGER_NAV = [
   { label: "Notifications", href: "/manager/notifications" },
   { label: "Billing", href: "/manager/billing" },
   { label: "Payment Config", href: "/manager/payment-config" },
+  { label: "Support Tickets", href: "/manager/tickets" },
   { label: "Subscription", href: "/manager/subscription" },
 ];
 

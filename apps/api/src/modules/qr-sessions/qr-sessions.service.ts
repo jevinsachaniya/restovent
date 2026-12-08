@@ -2,18 +2,16 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  forwardRef,
-  Inject,
   Injectable,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma, RestaurantStatus, TableSessionStatus } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuditLogService } from '../audit-logs/audit-log.service.js';
-import { RealtimeGateway } from '../realtime/realtime.gateway.js';
 
 export const TABLE_SESSION_COOKIE = 'rv_table_session';
 const SESSION_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
@@ -53,12 +51,29 @@ export interface TableOccupancySummary {
 
 @Injectable()
 export class QrSessionsService {
+  public readonly groupEvents = new EventEmitter();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
-    @Inject(forwardRef(() => RealtimeGateway))
-    private readonly realtime: RealtimeGateway,
   ) {}
+
+  private emitGroup(
+    restaurantId: string,
+    event:
+      | 'group.created'
+      | 'group.joined'
+      | 'group.invitation_revoked',
+    payload: unknown,
+    tableSessionId?: string,
+  ) {
+    this.groupEvents.emit('group.event', {
+      restaurantId,
+      event,
+      payload,
+      tableSessionId,
+    });
+  }
 
   async inspectQrToken(
     restaurantSlug: string,
@@ -278,7 +293,7 @@ export class QrSessionsService {
       ipAddress,
     });
 
-    this.realtime.emitGroupEvent(
+    this.emitGroup(
       restaurant.id,
       'group.created',
       {
@@ -461,7 +476,7 @@ export class QrSessionsService {
       ipAddress,
     });
 
-    this.realtime.emitGroupEvent(
+    this.emitGroup(
       restaurant.id,
       'group.joined',
       {
@@ -615,7 +630,7 @@ export class QrSessionsService {
       ipAddress,
     });
 
-    this.realtime.emitGroupEvent(
+    this.emitGroup(
       session.restaurantId,
       'group.invitation_revoked',
       {

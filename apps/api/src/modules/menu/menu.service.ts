@@ -48,6 +48,7 @@ export class MenuService {
           ? {
               OR: [
                 { name: { contains: search } },
+                { nameGu: { contains: search } },
                 { description: { contains: search } },
               ],
             }
@@ -127,6 +128,7 @@ export class MenuService {
         branchId: dto.branchId ?? null,
         categoryId: dto.categoryId,
         name: dto.name.trim(),
+        nameGu: dto.nameGu?.trim() || null,
         description: dto.description?.trim() ?? null,
         basePrice,
         imageUrl: dto.imageUrl?.trim() ?? null,
@@ -185,6 +187,9 @@ export class MenuService {
       data: {
         ...(dto.categoryId !== undefined ? { categoryId: dto.categoryId } : {}),
         ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+        ...(dto.nameGu !== undefined
+          ? { nameGu: dto.nameGu.trim() || null }
+          : {}),
         ...(dto.description !== undefined
           ? { description: dto.description.trim() }
           : {}),

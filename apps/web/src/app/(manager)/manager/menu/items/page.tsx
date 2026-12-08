@@ -17,6 +17,7 @@ interface CategoryOption {
 interface MenuItemRow {
   id: string;
   name: string;
+  nameGu: string | null;
   basePrice: string;
   isVeg: boolean;
   foodLabel: string | null;
@@ -181,6 +182,7 @@ export default function ManagerMenuItemsPage() {
                         className="font-semibold text-neutral-900 hover:underline"
                       >
                         {item.name}
+                        {item.nameGu ? ` - ${item.nameGu}` : ""}
                       </Link>
                       <p className="mt-0.5 text-xs text-neutral-500">
                         {item.category.name} ·{" "}
@@ -264,6 +266,7 @@ export default function ManagerMenuItemsPage() {
                             className="font-medium text-neutral-900 hover:underline"
                           >
                             {item.name}
+                            {item.nameGu ? ` - ${item.nameGu}` : ""}
                           </Link>
                           <p className="text-xs text-neutral-500">
                             {item.foodLabel || (item.isVeg ? "VEG" : "NON_VEG")}{" "}

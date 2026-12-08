@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
@@ -76,6 +76,7 @@ interface MenuAddonGroup {
 interface MenuItem {
   id: string;
   name: string;
+  nameGu: string | null;
   description: string | null;
   basePrice: string;
   isVeg: boolean;
@@ -409,6 +410,7 @@ function CustomerMenuContent() {
           if (!q) return true;
           return (
             i.name.toLowerCase().includes(q) ||
+            (i.nameGu?.toLowerCase().includes(q) ?? false) ||
             (i.description?.toLowerCase().includes(q) ?? false)
           );
         }),
@@ -999,6 +1001,7 @@ function CustomerMenuContent() {
                                   />
                                   <h3 className="truncate text-xs font-semibold text-neutral-900 sm:text-sm">
                                     {item.name}
+                                    {item.nameGu ? ` - ${item.nameGu}` : ""}
                                   </h3>
                                 </div>
 

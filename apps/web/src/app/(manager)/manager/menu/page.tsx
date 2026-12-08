@@ -15,6 +15,7 @@ interface PreviewVariant {
 interface PreviewItem {
   id: string;
   name: string;
+  nameGu: string | null;
   description: string | null;
   basePrice: string;
   isVeg: boolean;
@@ -165,6 +166,7 @@ export default function ManagerMenuOverviewPage() {
                               />
                               <p className="truncate text-xs font-semibold text-neutral-900 sm:text-sm">
                                 {item.name}
+                                {item.nameGu ? ` - ${item.nameGu}` : ""}
                               </p>
                             </div>
 

@@ -14,6 +14,7 @@ import { MANAGER_NAV } from "@/lib/portal-nav";
 
 const editItemSchema = z.object({
   name: z.string().min(2),
+  nameGu: z.string().optional(),
   description: z.string().optional(),
   basePrice: z.coerce.number().positive(),
   foodLabel: z.enum(["VEG", "NON_VEG", "EGG", "VEGAN", "JAIN"]),
@@ -50,6 +51,7 @@ interface AddonGroupRow {
 interface ItemDetail {
   id: string;
   name: string;
+  nameGu: string | null;
   description: string | null;
   basePrice: string;
   foodLabel: "VEG" | "NON_VEG" | "EGG" | "VEGAN" | "JAIN" | null;
@@ -94,6 +96,7 @@ function MenuItemDetailContent() {
       setItem(data);
       reset({
         name: data.name,
+        nameGu: data.nameGu ?? "",
         description: data.description ?? "",
         basePrice: Number(data.basePrice),
         foodLabel: data.foodLabel ?? "VEG",
@@ -120,6 +123,7 @@ function MenuItemDetailContent() {
         method: "PATCH",
         body: JSON.stringify({
           ...parsed,
+          nameGu: parsed.nameGu?.trim() ?? "",
           imageUrl: parsed.imageUrl ?? "",
         }),
       });
@@ -244,14 +248,26 @@ function MenuItemDetailContent() {
           <section className="rounded-lg border bg-white p-6">
             <h2 className="mb-4 text-lg font-semibold">Edit Item</h2>
             <form onSubmit={handleSubmit(onSaveItem)} className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-neutral-600">
-                  Name
-                </label>
-                <input
-                  {...register("name")}
-                  className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-neutral-600">
+                    Name (English)
+                  </label>
+                  <input
+                    {...register("name")}
+                    className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-neutral-600">
+                    Gujarati Name (ગુજરાતી નામ)
+                  </label>
+                  <input
+                    {...register("nameGu")}
+                    placeholder="e.g. પિઝા"
+                    className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-neutral-600">
